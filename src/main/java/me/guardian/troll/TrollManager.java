@@ -9,7 +9,9 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.player.AsyncPlayerChatEvent;
+import io.papermc.paper.event.player.AsyncChatEvent;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
@@ -289,20 +291,9 @@ public class TrollManager implements Listener {
         });
     }
 
-    private boolean actionBarSupported = true;
-
-    /** Action bar on Spigot/Paper; plain CraftBukkit has no action-bar API, so fall back to a short title. */
+    /** Paper / Adventure action bar. */
     public void actionBar(Player t, String text) {
-        if (actionBarSupported) {
-            try {
-                t.spigot().sendMessage(net.md_5.bungee.api.ChatMessageType.ACTION_BAR,
-                        net.md_5.bungee.api.chat.TextComponent.fromLegacyText(text));
-                return;
-            } catch (Throwable unsupported) {
-                actionBarSupported = false;
-            }
-        }
-        t.sendTitle(" ", text, 0, 25, 5);
+        t.sendActionBar(LegacyComponentSerializer.legacySection().deserialize(text));
     }
 
     // ---------------------------------------------------------------- chaos mode
@@ -499,11 +490,11 @@ public class TrollManager implements Listener {
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
-    public void onChat(AsyncPlayerChatEvent e) {
+    public void onChat(AsyncChatEvent e) {
         Consumer<String> c = chatInput.remove(e.getPlayer().getUniqueId());
         if (c == null) return;
         e.setCancelled(true);
-        String msg = e.getMessage();
+        String msg = PlainTextComponentSerializer.plainText().serialize(e.message());
         Bukkit.getScheduler().runTask(plugin, () -> {
             BukkitTask t = chatTimeouts.remove(e.getPlayer().getUniqueId());
             if (t != null) t.cancel();

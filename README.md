@@ -1,4 +1,4 @@
-# Guardian (GAC) – Paper / Spigot / Bukkit anticheat (Minecraft 26.1) · v1.1.0
+# Guardian (GAC) – Paper anticheat (Minecraft 26.1) · v1.1.0
 
 Checks: Fly (prediction + hover), Speed, NoFall, Jesus, Step, Phase, Timer,
 Reach, KillAura (multi-target + angle), Hit-through-walls, AutoClicker (CPS + robotic timing),
@@ -16,7 +16,7 @@ configurable punishments, `violations.log`.
 **Option B – locally:** install JDK 21 + Maven, then run `mvn package`. The jar is in `target/`.
 
 ## Installing on Aternos
-1. Server software: **Paper 26.1** (recommended), Spigot 26.1 or CraftBukkit 26.1, Java 25. One jar works on all three.
+1. Server software: **Paper 26.1.2**, Java 25. (Paper only: it uses Paper's own APIs and won't load on Spigot/Bukkit.)
 2. Files tab -> `plugins` folder -> upload `Guardian-1.1.0.jar`. Restart.
 3. Edit `plugins/Guardian/config.yml` in the Files tab if you want (e.g. use `ban` instead of `kick`).
 

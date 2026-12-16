@@ -4,7 +4,7 @@ main: me.guardian.GuardPlugin
 authors: [Malek]
 folia-supported: false
 api-version: '26.1'
-description: Lightweight anticheat for Paper, Spigot and Bukkit with a troll menu
+description: Lightweight anticheat for Paper with a troll menu
 softdepend: [PlaceholderAPI]
 commands:
   guardian:
