@@ -289,9 +289,20 @@ public class TrollManager implements Listener {
         });
     }
 
+    private boolean actionBarSupported = true;
+
+    /** Action bar on Spigot/Paper; plain CraftBukkit has no action-bar API, so fall back to a short title. */
     public void actionBar(Player t, String text) {
-        t.spigot().sendMessage(net.md_5.bungee.api.ChatMessageType.ACTION_BAR,
-                net.md_5.bungee.api.chat.TextComponent.fromLegacyText(text));
+        if (actionBarSupported) {
+            try {
+                t.spigot().sendMessage(net.md_5.bungee.api.ChatMessageType.ACTION_BAR,
+                        net.md_5.bungee.api.chat.TextComponent.fromLegacyText(text));
+                return;
+            } catch (Throwable unsupported) {
+                actionBarSupported = false;
+            }
+        }
+        t.sendTitle(" ", text, 0, 25, 5);
     }
 
     // ---------------------------------------------------------------- chaos mode
