@@ -1,0 +1,93 @@
+# GAC Troll Menu - every message. & colours, %player% (target), %admin%, %online%.
+# PlaceholderAPI placeholders work when PlaceholderAPI is installed.
+# These are jokes: never use them to fake bans, kicks or other moderation actions.
+
+prefix: "&8[&bGAC Troll&8] "
+
+# ---- feedback to staff
+no-permission: "&cYou don't have permission for that."
+feature-disabled: "&cThat feature is disabled."
+no-target: "&eSelect at least one player first."
+target-exempt: "&c%player% is protected from trolls."
+player-offline: "&cThat player went offline."
+cooldown: "&cWait &f%s%s &cbefore using that again."
+executed: "&aRan &f%troll% &aon &f%count% &aplayer(s)."
+preset-run: "&aRunning preset &f%preset% &aon &f%count% &aplayer(s)."
+preset-missing: "&cThat preset doesn't exist."
+preset-saved: "&aSaved &f%preset%&a."
+preset-deleted: "&7Preset deleted."
+preset-duplicated: "&aDuplicated into Custom Trolls."
+chaos-limit: "&cChaos limit reached (&f%max%&c players)."
+chaos-end: "&7The chaos fades away..."
+emergency-stop: "&c&lEMERGENCY STOP &7- cleared trolls on &f%count% &7player(s)."
+reloaded: "&aTroll configuration reloaded."
+input-prompt: "%prompt% &8(type &7cancel&8 to abort)"
+input-timeout: "&7Input timed out."
+input-cancelled: "&7Cancelled."
+
+# ---- visual
+fake-join: "&e%player% joined the game"
+fake-leave: "&e%player% left the game"
+fake-disconnect: "&e%player% lost connection: Timed out"
+fake-deaths:
+  - "%player% tripped over absolutely nothing"
+  - "%player% was slain by a very confident chicken"
+  - "%player% tried to swim in lava (bold choice)"
+  - "%player% forgot how gravity works"
+  - "%player% was outsmarted by a door"
+fake-advancement-format: "%player% has made the advancement &a[%adv%]"
+fake-advancements:
+  - "Professional Troll"
+  - "Touch Grass"
+  - "Who Needs Armor?"
+  - "Certified Noob"
+  - "Speedrunning Bedtime"
+achievement-title: "&e&lACHIEVEMENT GET!"
+fake-restart:
+  - "&c&l[!] &cThe server is restarting in &f10 seconds&c!"
+  - "&7Please find a safe place..."
+fake-restart-title: "&c&lSERVER RESTART"
+fake-restart-subtitle: "&7in 10 seconds"
+fake-restart-reveal: "&a...just kidding! &7Nothing is restarting."
+fake-warnings:
+  - "&6&lWARNING: &eYour vibes are dangerously high."
+  - "&6&lWARNING: &eToo much swag detected nearby."
+  - "&6&lWARNING: &eA creeper is thinking about you."
+fake-loading: "&7Loading %bar% &f%pct%%"
+fake-loading-done: "&aLoading complete! &7Nothing happened."
+custom-title: "&d&lHELLO THERE"
+custom-title-sub: "&7you've been trolled by %admin%"
+subtitles:
+  - "&7Is it just me or is it quiet?"
+  - "&7Behind you."
+  - "&7Did you leave the stove on?"
+fake-fps: "&7FPS: %fps%"
+
+# ---- chat
+announcements:
+  - "&b&lANNOUNCEMENT &8» &fFree cake at spawn! &7(there is no cake)"
+  - "&b&lANNOUNCEMENT &8» &f%player% has been chosen as today's Lucky Player!"
+  - "&b&lANNOUNCEMENT &8» &fGravity will be disabled in 5 minutes."
+random-messages:
+  - "&7Did you hear that?"
+  - "&7You feel like you're being watched..."
+  - "&7A chicken somewhere just laughed at you."
+  - "&7Your pickaxe whispers: &o'I'm tired.'"
+whisper-format: "&d%sender% whispers to you: &7%msg%"
+whisper-senders: ["Herobrine", "The Void", "A Suspicious Sheep", "Steve's Ghost"]
+whisper-messages: ["I see you...", "nice base :)", "turn around", "don't dig straight down"]
+countdown-sub: "&7something is coming..."
+countdown-endings: ["&a...nothing!", "&ehappy birthday!", "&dboo!"]
+custom-broadcast:
+  - "&6&l[!] &eThe Troll Council has spoken."
+  - "&7%player% is now officially the funniest player online."
+generator:
+  subjects: ["A chicken", "Your left boot", "The moon", "A very tall villager", "Herobrine"]
+  verbs: ["is judging", "wants to borrow", "just stole", "is thinking about", "has a crush on"]
+  objects: ["your bed.", "your diamonds.", "you.", "your dog.", "your cobblestone collection."]
+
+# ---- effects / sounds
+fake-damage: "&c-%hp% ❤"
+fake-teleport: "&dTeleporting in &f%s%&d..."
+fake-teleport-cancel: "&cTeleport cancelled: destination is too cool for you."
+fake-notification: "&a✉ You have 1 new message"

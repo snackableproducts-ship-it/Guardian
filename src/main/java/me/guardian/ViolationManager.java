@@ -11,7 +11,6 @@ import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.Iterator;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -82,20 +81,15 @@ public class ViolationManager {
 
     private void punish(Player p, String check, double vl) {
         if (!cfg().getBoolean("punishments.enabled", true)) return;
-        List<String> cmds = cfg().isList("checks." + check + ".commands")
-                ? cfg().getStringList("checks." + check + ".commands")
-                : cfg().getStringList("punishments.commands");
-        for (String c : cmds) {
-            String cmd = color(c.replace("%player%", p.getName())
-                    .replace("%check%", check)
-                    .replace("%vl%", Util.f(vl)));
-            try {
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd);
-            } catch (Exception ex) {
-                plugin.getLogger().warning("Punishment command failed: " + cmd);
-            }
-        }
         logFile("[" + LocalDateTime.now() + "] PUNISHED " + p.getName() + " for " + check);
+        // Run on the next tick so we never kick from inside a movement/combat event handler
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (p.isOnline()) plugin.punishments().autoPunish(p, check, vl);
+        });
+    }
+
+    public void logLine(String line) {
+        logFile("[" + LocalDateTime.now() + "] " + line);
     }
 
     private void logFile(String line) {

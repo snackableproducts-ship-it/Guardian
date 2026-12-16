@@ -1,0 +1,105 @@
+# GAC Troll Menu - GUI configuration
+# Everything under 'settings' can also be changed in-game: /gac troll settings
+
+settings:
+  theme: dark               # dark, aqua, gold, crimson, violet
+  gui-rows: 6               # 4-6
+  item-icons: glow          # glow / plain
+  category-layout: centered # centered / compact
+  volume: 100               # percent
+  pitch: 100                # percent
+  particle-density: 20
+  particle-visibility: everyone   # everyone / target
+  prefix-messages: true
+  broadcast-confirm: true   # ask before trolls that everyone can see
+  effect-duration: 8        # seconds
+  effect-intensity: 0       # potion amplifier 0-3
+  default-cooldown: 3       # seconds per troll per staff member (gac.troll.admin bypasses)
+  exempt-protection: true   # players with gac.troll.exempt can't be trolled
+  show-uuids: true
+  chaos-duration: 30
+  chaos-intensity: 3        # 1-5, higher = more often
+  chaos-max-targets: 10     # performance cap
+
+themes:
+  dark:    { pane: BLACK_STAINED_GLASS_PANE,  accent: "&b" }
+  aqua:    { pane: CYAN_STAINED_GLASS_PANE,   accent: "&3" }
+  gold:    { pane: ORANGE_STAINED_GLASS_PANE, accent: "&6" }
+  crimson: { pane: RED_STAINED_GLASS_PANE,    accent: "&c" }
+  violet:  { pane: PURPLE_STAINED_GLASS_PANE, accent: "&d" }
+
+# {a} = theme accent colour
+titles:
+  main: "{a}&lGAC &8» &7Troll Menu"
+  category: "{a}&lGAC &8» &7%category%"
+  players: "{a}&lGAC &8» &7Select Players"
+  presets: "{a}&lGAC &8» &7Presets"
+  custom: "{a}&lGAC &8» &7Custom Trolls"
+  creator: "{a}&lGAC &8» &7Troll Creator"
+  settings: "{a}&lGAC &8» &7Settings"
+  sounds: "{a}&lGAC &8» &7Sound Picker"
+  confirm: "{a}&lGAC &8» &7Are you sure?"
+
+# Override category icons/names, e.g.
+# categories:
+#   visual: { icon: SPYGLASS, name: "&b&lVisual" }
+categories: {}
+
+# Override any troll's icon / name / lore by id, e.g.
+# items:
+#   fake_join: { icon: EMERALD, name: "&aFake Join", lore: ["&7Pretend they joined"] }
+items: {}
+
+# Override navigation buttons (back, previous, next, close, emergency-stop)
+gui-items: {}
+
+# Turn single trolls off (id: false)
+features:
+  demo_screen: true
+
+# Sounds for the picker, random sound and the troll creator (any vanilla sound key works)
+sound-library:
+  - entity.creeper.primed
+  - entity.ghast.scream
+  - entity.enderman.stare
+  - entity.warden.heartbeat
+  - entity.warden.roar
+  - ambient.cave
+  - entity.cat.ambient
+  - entity.villager.no
+  - entity.goat.screaming.ambient
+  - entity.zombie.attack_wooden_door
+  - block.note_block.pling
+  - block.bell.use
+  - item.totem.use
+  - entity.player.levelup
+  - entity.experience_orb.pickup
+  - ui.toast.challenge_complete
+  - entity.chicken.egg
+  - entity.lightning_bolt.thunder
+
+chaos:
+  # trolls chaos mode picks from (ids). Broadcast trolls are skipped automatically.
+  pool:
+    - fake_achievement
+    - fake_warning
+    - glitch
+    - custom_subtitle
+    - fake_fps
+    - random_chat
+    - fake_whisper
+    - fake_damage
+    - spotlight
+    - random_sound
+    - fake_notification
+    - particle_heart
+    - particle_firework
+    - particle_portal
+    - theme_random
+  # random themes: PARTICLE;sound;title
+  themes:
+    - "HEART;entity.cat.purr;&d&lLOVE MODE"
+    - "FLAME;entity.blaze.ambient;&6&lYOU ARE ON FIRE"
+    - "PORTAL;entity.enderman.teleport;&5&lDIMENSION SHIFT"
+    - "NOTE;block.note_block.harp;&b&lDANCE PARTY"
+    - "CLOUD;weather.rain;&7&lCLOUDY WITH A CHANCE OF TROLL"

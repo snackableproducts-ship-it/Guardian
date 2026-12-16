@@ -1,13 +1,14 @@
 name: Guardian
-version: 1.0.0
+version: 1.1.0
 main: me.guardian.GuardPlugin
 api-version: '1.21'
-description: Lightweight anticheat for Spigot
+description: Lightweight anticheat for Spigot with a troll menu
+softdepend: [PlaceholderAPI]
 commands:
   guardian:
     description: Guardian anticheat command
     aliases: [gac]
-    usage: /guardian <alerts|status|info|reset|reload>
+    usage: /gac help
 permissions:
   guardian.admin:
     description: Use admin subcommands
@@ -15,6 +16,25 @@ permissions:
   guardian.alerts:
     description: Receive cheat alerts
     default: op
+  guardian.punish:
+    description: Use /gac kick, ban, unban, bans and preview
+    default: op
   guardian.bypass:
     description: Bypass all checks
+    default: false
+  gac.troll:
+    description: Open the troll menu
+    default: op
+  gac.troll.visual: { description: Visual trolls, default: op }
+  gac.troll.chat: { description: Chat trolls, default: op }
+  gac.troll.effects: { description: Player effects, default: op }
+  gac.troll.sounds: { description: Sound trolls, default: op }
+  gac.troll.particles: { description: Particle trolls, default: op }
+  gac.troll.chaos: { description: Chaos mode and emergency stop, default: op }
+  gac.troll.presets: { description: Use and create presets, default: op }
+  gac.troll.admin:
+    description: Troll settings, reload, history, no cooldowns, bypass exempt
+    default: op
+  gac.troll.exempt:
+    description: Cannot be trolled (unless by gac.troll.admin)
     default: false

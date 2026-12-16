@@ -10,11 +10,81 @@ alerts:
 
 punishments:
   enabled: true
-  # Runs from console when a check reaches its max-vl.
-  # Placeholders: %player% %check% %vl%
-  # For bans use e.g.:  ban %player% Cheating (%check%)
+  # What happens automatically when a check reaches its max-vl:
+  #   kick     -> kick with the professional kick screen (screens.kick)
+  #   tempban  -> Guardian ban for 'tempban-duration' (screens.tempban)
+  #   ban      -> permanent Guardian ban (screens.ban)
+  #   command  -> run the console commands below (old behaviour)
+  #   none     -> alerts only
+  # Override per check with   action: ban   under checks.<name>
+  action: kick
+  tempban-duration: 7d        # 30m, 12h, 7d, 2w, 1mo ...
+  case-id-prefix: "GAC-"
   commands:
-    - "kick %player% &cUnfair advantage detected (%check%)"
+    - "kick %player% Unfair advantage detected (%check%)"
+  broadcast:
+    enabled: true
+    kick: "&8[&bGuardian&8] &f%player% &7was removed from the server. &8(&7%reason%&8)"
+    ban: "&8[&bGuardian&8] &f%player% &7has been &cpermanently banned&7. &8(&7%reason%&8)"
+    tempban: "&8[&bGuardian&8] &f%player% &7has been banned for &f%duration%&7. &8(&7%reason%&8)"
+
+# Friendly reason shown on screens for each check (players never see raw check names unless you use %check%)
+reasons:
+  default: "Unfair Advantage"
+  speed: "Movement Modification"
+  fly: "Movement Modification"
+  nofall: "Movement Modification"
+  jesus: "Movement Modification"
+  step: "Movement Modification"
+  phase: "Movement Modification"
+  timer: "Game Speed Modification"
+  reach: "Combat Modification"
+  killaura: "Combat Modification"
+  hitwall: "Combat Modification"
+  autoclicker: "Combat Modification"
+  blockreach: "World Interaction Modification"
+  blockwall: "World Interaction Modification"
+  nuker: "World Interaction Modification"
+  fastplace: "World Interaction Modification"
+  scaffold: "World Interaction Modification"
+
+# Disconnect screens. Placeholders:
+#   %player% %reason% %check% %id% %staff% %date% %expires% %duration% %appeal% %server%
+screens:
+  server-name: "Our Server"
+  appeal: "discord.gg/yourserver"
+  date-format: "dd MMM yyyy, HH:mm"
+  kick:
+    - "&b&lGUARDIAN &8&l| &7Anti-Cheat"
+    - ""
+    - "&cYou have been disconnected from &f%server%&c."
+    - ""
+    - "&7Reason &8» &f%reason%"
+    - "&7Case ID &8» &f%id%"
+    - "&7Date &8» &f%date%"
+    - ""
+    - "&8You may reconnect. Repeated violations will result in a ban."
+  ban:
+    - "&b&lGUARDIAN &8&l| &7Anti-Cheat"
+    - ""
+    - "&cYou are permanently banned from &f%server%&c."
+    - ""
+    - "&7Reason &8» &f%reason%"
+    - "&7Case ID &8» &f%id%"
+    - "&7Issued &8» &f%date%"
+    - ""
+    - "&7Appeal at &b%appeal% &7and include your Case ID."
+  tempban:
+    - "&b&lGUARDIAN &8&l| &7Anti-Cheat"
+    - ""
+    - "&cYou are temporarily banned from &f%server%&c."
+    - ""
+    - "&7Reason &8» &f%reason%"
+    - "&7Case ID &8» &f%id%"
+    - "&7Time remaining &8» &f%duration%"
+    - "&7Expires &8» &f%expires%"
+    - ""
+    - "&7Appeal at &b%appeal% &7and include your Case ID."
 
 decay:
   interval-seconds: 30    # every N seconds every violation level drops by 'amount'
@@ -23,7 +93,7 @@ decay:
 lag:
   min-tps: 17.0           # movement checks pause while TPS is below this (Aternos lags!)
 
-# Per-check settings. Add 'commands:' under a check to override punishments.
+# Per-check settings. Add 'action: ban' (or a 'commands:' list) under a check to override punishments.
 checks:
   speed:       { enabled: true, max-vl: 15, max-ground: 0.38, max-air: 0.68, buffer: 5 }
   fly:         { enabled: true, max-vl: 12, tolerance: 0.10 }

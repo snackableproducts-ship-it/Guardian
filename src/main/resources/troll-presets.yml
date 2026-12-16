@@ -1,0 +1,83 @@
+# GAC Troll Menu - presets
+# Steps run in order:  <troll id> | wait:<ticks> | message:<text> | broadcast:<text> | title:<title>|<subtitle>
+#                      actionbar:<text> | sound:<key> | particle:<NAME> | particles:<NAME>:<seconds> | effect:<type>:<seconds>
+# target: selected / self / all (all needs gac.troll.admin)
+# Custom trolls made in-game are saved here with builtin: false.
+
+presets:
+  classic:
+    builtin: true
+    name: "&6&lClassic Troll"
+    description: "Creeper hiss... then nothing."
+    icon: CREEPER_HEAD
+    cooldown: 15
+    steps:
+      - "sound:entity.creeper.primed"
+      - "wait:30"
+      - "particle:EXPLOSION"
+      - "title:&a&lGOT YOU|&7it was just a sound"
+  chaos:
+    builtin: true
+    name: "&c&lChaos Mode"
+    description: "Starts chaos mode on targets."
+    icon: TNT
+    permission: gac.troll.chaos
+    cooldown: 30
+    steps:
+      - "chaos_start"
+  visual-madness:
+    builtin: true
+    name: "&b&lVisual Madness"
+    description: "Glitches, glow and a fake FPS drop."
+    icon: ENDER_EYE
+    cooldown: 20
+    steps:
+      - "glitch"
+      - "wait:40"
+      - "spotlight"
+      - "fake_fps"
+  chat-chaos:
+    builtin: true
+    name: "&e&lChat Chaos"
+    description: "Whispers, nonsense and a countdown."
+    icon: WRITABLE_BOOK
+    cooldown: 20
+    steps:
+      - "fake_whisper"
+      - "wait:40"
+      - "random_generator"
+      - "wait:40"
+      - "countdown"
+  sound-surprise:
+    builtin: true
+    name: "&a&lSound Surprise"
+    description: "Cave noise, footsteps, ghast."
+    icon: NOTE_BLOCK
+    cooldown: 20
+    steps:
+      - "sound:ambient.cave"
+      - "wait:60"
+      - "sound:entity.zombie.attack_wooden_door"
+      - "wait:40"
+      - "sound:entity.ghast.scream"
+  particle-party:
+    builtin: true
+    name: "&d&lParticle Party"
+    description: "Hearts, flames, portals and notes."
+    icon: FIREWORK_ROCKET
+    cooldown: 20
+    steps:
+      - "particle_combo"
+      - "sound:entity.player.levelup"
+  random-effects:
+    builtin: true
+    name: "&5&lRandom Effects"
+    description: "A random theme, a toast and a fake hit."
+    icon: AMETHYST_CLUSTER
+    cooldown: 20
+    steps:
+      - "theme_random"
+      - "wait:40"
+      - "fake_achievement"
+      - "wait:40"
+      - "fake_damage"
