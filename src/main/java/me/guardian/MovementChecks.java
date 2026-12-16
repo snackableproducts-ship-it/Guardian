@@ -178,8 +178,24 @@ public class MovementChecks implements Listener {
         }
     }
 
+    /** Bedrock players (Geyser/Floodgate) move with different physics, so movement checks skip them. */
+    private static boolean isBedrock(Player p, PlayerData d) {
+        if (d.bedrock != null) return d.bedrock;
+        boolean result = false;
+        try {
+            Class<?> api = Class.forName("org.geysermc.floodgate.api.FloodgateApi");
+            Object inst = api.getMethod("getInstance").invoke(null);
+            result = (Boolean) api.getMethod("isFloodgatePlayer", java.util.UUID.class).invoke(inst, p.getUniqueId());
+        } catch (Throwable ignored) {
+            result = p.getName().startsWith(".") || p.getName().startsWith("*"); // common Floodgate prefixes
+        }
+        d.bedrock = result;
+        return result;
+    }
+
     private boolean exempt(Player p, PlayerData d, long now) {
         if (Util.canBypass(p)) return true;
+        if (plugin.getConfig().getBoolean("exemptions.bedrock-movement", true) && isBedrock(p, d)) return true;
         GameMode gm = p.getGameMode();
         if (gm == GameMode.CREATIVE || gm == GameMode.SPECTATOR) return true;
         if (p.isGliding() || p.isRiptiding()) {
@@ -250,6 +266,7 @@ public class MovementChecks implements Listener {
         boolean consecutive = d.lastMoveTime != 0 && gap <= 75;
 
         if (exempt(p, d, now)) {
+            if (Util.nearGround(to)) d.lastGroundY = to.getY();
             resetState(d);
             d.lastDeltaY = dy;
             d.lastMoveTime = now;
@@ -319,6 +336,7 @@ public class MovementChecks implements Listener {
 
         // ---------------- Fly (vertical prediction)
         if (onGround || special) {
+            d.lastGroundY = to.getY();
             d.airTicks = 0;
             d.flyBuffer = Math.max(0, d.flyBuffer - 0.5);
         } else {
@@ -331,9 +349,15 @@ public class MovementChecks implements Listener {
                 double diff = dy - expected;
                 double tol = plugin.cfg("checks.fly.tolerance", 0.10);
                 if (h < 0.03) tol *= 2;
-                if (diff > tol && !Util.standingOnEntity(p)) {
+                // A normal jump can't go higher than ~1.25 blocks (+0.55 per Jump Boost level). While the player
+                // is still within that height of where they last stood, upward differences are just jump physics
+                // (skipped move events, slabs, ceilings, Bedrock/ViaVersion clients) - never flag those.
+                PotionEffect jb = Util.effect(p, "jump_boost");
+                double maxJump = plugin.cfg("checks.fly.max-jump-height", 1.45) + (jb == null ? 0 : 0.6 * (jb.getAmplifier() + 1));
+                boolean withinJump = Double.isNaN(d.lastGroundY) || to.getY() - d.lastGroundY < maxJump;
+                if (diff > tol && !withinJump && !Util.standingOnEntity(p)) {
                     d.flyBuffer += 1;
-                    if (d.flyBuffer >= 2) {
+                    if (d.flyBuffer >= plugin.cfg("checks.fly.buffer", 3)) {
                         V.flag(p, "fly", 1.0, "dy=" + Util.f(dy) + " expected=" + Util.f(expected));
                         d.flyBuffer = 1;
                         flagged = true;

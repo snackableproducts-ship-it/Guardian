@@ -109,6 +109,15 @@ public class CombatChecks implements Listener {
         PlayerData d = plugin.data(p);
         long now = System.currentTimeMillis();
 
+        // Swinging at a block (grass, flowers, mining...) is not combat clicking: holding the button on
+        // instant-break blocks gives fast, perfectly even swings. Only air swings and hits count.
+        org.bukkit.block.Block looking = p.getTargetBlock(null, 5);
+        if (looking != null && !looking.getType().isAir()) {
+            d.intervals.clear();
+            d.lastClick = 0;
+            return;
+        }
+
         if (plugin.isLagging()) {
             d.intervals.clear();
             d.clicks.clear();

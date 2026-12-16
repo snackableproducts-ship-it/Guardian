@@ -100,6 +100,7 @@ exemptions:
   landing-grace-ms: 2000      # grace after landing from a launch (momentum won't flag speed)
   glide-grace-ms: 3000        # grace after elytra / riptide ends
   max-launch-ms: 15000        # safety cap on a single launch exemption
+  bedrock-movement: true      # skip movement checks for Bedrock (Geyser/Floodgate) players
 
 # Activity logger: /gac logs <player>, /gac inspect <player>, /gac blocks [radius] [minutes]
 # Daily files in plugins/Guardian/logs/YYYY-MM-DD.log
@@ -126,7 +127,7 @@ lag:
 # Per-check settings. Add 'action: ban' (or a 'commands:' list) under a check to override punishments.
 checks:
   speed:       { enabled: true, max-vl: 15, max-ground: 0.38, max-air: 0.68, buffer: 5 }
-  fly:         { enabled: true, max-vl: 12, tolerance: 0.10 }
+  fly:         { enabled: true, max-vl: 12, tolerance: 0.10, buffer: 3, max-jump-height: 1.45 }
   nofall:      { enabled: true, max-vl: 10 }
   jesus:       { enabled: true, max-vl: 12 }
   step:        { enabled: true, max-vl: 10 }

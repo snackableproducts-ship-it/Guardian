@@ -48,8 +48,8 @@ public class WorldChecks implements Listener {
         Location eye = p.getEyeLocation();
         Vector eyeV = eye.toVector();
 
-        // Nuker (too many blocks per second)
-        if (V.enabled("nuker")) {
+        // Nuker (too many blocks per second). Instant-break blocks (grass, flowers, crops...) are ignored.
+        if (V.enabled("nuker") && b.getType().getHardness() > 0.05f) {
             int n = countRecent(d.breaks, now);
             int max = (int) plugin.cfg("checks.nuker.max-per-second", 12);
             if (n > max) {
