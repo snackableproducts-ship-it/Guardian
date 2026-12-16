@@ -18,6 +18,9 @@ public class PlayerData {
     // timing / exemptions
     public long lastTeleport, lastVelocity, lastSetback, lastSpecialTime, lastMoveTime;
     public Location lastSafe;
+    // knockback / launch tracking (wind charges, explosions, mace, spear lunge, elytra, riptide)
+    public boolean launched;
+    public long lastLanding, lastGlide, lastLaunchStart;
 
     // movement
     public int airTicks;

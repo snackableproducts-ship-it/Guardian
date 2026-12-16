@@ -90,6 +90,16 @@ decay:
   interval-seconds: 30    # every N seconds every violation level drops by 'amount'
   amount: 1.0
 
+# Movement checks pause while a player is launched (wind charges, explosions, mace, riptide, elytra,
+# knockback) until they land again. Raise these if you still see false flags.
+exemptions:
+  wind-charge-radius: 7.0     # players this close to a wind burst are treated as launched
+  explosion-radius: 12.0      # TNT, crystals, beds, anchors...
+  knockback-ms: 1800          # extra grace after any velocity (+ up to 1s for high ping)
+  landing-grace-ms: 750       # grace after landing from a launch (keeps momentum from flagging speed)
+  glide-grace-ms: 1500        # grace after elytra / riptide ends
+  max-launch-ms: 10000        # safety cap on a single launch exemption
+
 lag:
   min-tps: 17.0           # movement checks pause while TPS is below this (Aternos lags!)
 

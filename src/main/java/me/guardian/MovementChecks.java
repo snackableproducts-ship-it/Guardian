@@ -9,7 +9,17 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.entity.AbstractWindCharge;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Explosive;
+import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.entity.ProjectileHitEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerRiptideEvent;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
@@ -70,24 +80,98 @@ public class MovementChecks implements Listener {
         if (e.getExited() instanceof Player p) touch(p);
     }
 
+    // ------------------------------------------------------------ knockback / launch exemptions
+
+    /** Marks a player as launched: movement checks pause until they land again (capped). */
+    private void knock(Player p) {
+        PlayerData d = plugin.data(p);
+        long now = System.currentTimeMillis();
+        d.lastVelocity = now;
+        if (!d.launched) d.lastLaunchStart = now;
+        d.launched = true;
+        d.speedBuffer = 0;
+        d.flyBuffer = 0;
+        d.hoverSamples = 0;
+        d.fakeGroundTicks = 0;
+    }
+
+    /** Every player close enough to an explosion / wind burst gets knocked. */
+    private void knockNear(Location at, double radius) {
+        if (at == null || at.getWorld() == null) return;
+        double r2 = radius * radius;
+        for (Player p : at.getWorld().getPlayers()) {
+            if (p.getLocation().distanceSquared(at) <= r2) knock(p);
+        }
+    }
+
+    private double windRadius() {
+        return plugin.cfg("exemptions.wind-charge-radius", 7.0);
+    }
+
     @EventHandler(priority = EventPriority.MONITOR)
     public void onVelocity(PlayerVelocityEvent e) {
-        plugin.data(e.getPlayer()).lastVelocity = System.currentTimeMillis();
+        knock(e.getPlayer());
+    }
+
+    /** Wind charges (player and breeze) bursting - this is what launches you when you wind-charge yourself. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onProjectileHit(ProjectileHitEvent e) {
+        if (!(e.getEntity() instanceof AbstractWindCharge)) return;
+        knockNear(e.getEntity().getLocation(), windRadius());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onEntityExplode(EntityExplodeEvent e) {
+        Entity src = e.getEntity();
+        double radius;
+        if (src instanceof AbstractWindCharge) radius = windRadius();
+        else if (src instanceof Explosive ex) radius = Math.max(4.0, ex.getYield() * 2.5);
+        else radius = plugin.cfg("exemptions.explosion-radius", 12.0);
+        knockNear(e.getLocation(), radius);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onBlockExplode(BlockExplodeEvent e) { // beds, respawn anchors
+        knockNear(e.getBlock().getLocation().add(0.5, 0.5, 0.5), plugin.cfg("exemptions.explosion-radius", 12.0));
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRiptide(PlayerRiptideEvent e) {
+        knock(e.getPlayer());
+    }
+
+    /** Mace smash / Wind Burst launches the attacker; any hit knocks the victim. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onHit(EntityDamageByEntityEvent e) {
+        if (e.getDamager() instanceof Player attacker && isItem(attacker.getInventory().getItemInMainHand(), "MACE")) {
+            knock(attacker);
+        }
+    }
+
+    /** Spear lunge and other dash items. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onInteract(PlayerInteractEvent e) {
+        ItemStack it = e.getItem();
+        if (isItem(it, "SPEAR") || isItem(it, "WIND_CHARGE")) {
+            PlayerData d = plugin.data(e.getPlayer());
+            d.lastVelocity = Math.max(d.lastVelocity, System.currentTimeMillis() - 1000); // short grace
+        }
+    }
+
+    private static boolean isItem(ItemStack it, String nameContains) {
+        return it != null && it.getType().name().contains(nameContains);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onDamage(EntityDamageEvent e) {
         if (!(e.getEntity() instanceof Player p)) return;
         switch (e.getCause()) {
-            case ENTITY_ATTACK:
-            case ENTITY_SWEEP_ATTACK:
-            case PROJECTILE:
-            case BLOCK_EXPLOSION:
-            case ENTITY_EXPLOSION:
-                plugin.data(p).lastVelocity = System.currentTimeMillis();
-                break;
-            default:
-                if (e.getCause().name().equals("WIND_BURST")) plugin.data(p).lastVelocity = System.currentTimeMillis();
+            case ENTITY_ATTACK, ENTITY_SWEEP_ATTACK, PROJECTILE, BLOCK_EXPLOSION, ENTITY_EXPLOSION, CONTACT,
+                 LIGHTNING, FALLING_BLOCK, MAGIC, THORNS, SONIC_BOOM -> knock(p);
+            default -> {
+                String n = e.getCause().name();
+                if (n.contains("WIND") || n.contains("CAMPFIRE")) knock(p);
+            }
         }
     }
 
@@ -95,9 +179,31 @@ public class MovementChecks implements Listener {
         if (Util.canBypass(p)) return true;
         GameMode gm = p.getGameMode();
         if (gm == GameMode.CREATIVE || gm == GameMode.SPECTATOR) return true;
-        if (p.getAllowFlight() || p.isFlying() || p.isGliding() || p.isInsideVehicle()
-                || p.isRiptiding() || p.isDead() || p.isSleeping()) return true;
-        if (now - d.lastTeleport < 1500 || now - d.lastVelocity < 1800 || now - d.joinTime < 3000) return true;
+        if (p.isGliding() || p.isRiptiding()) {
+            d.lastGlide = now;
+            return true;
+        }
+        if (p.getAllowFlight() || p.isFlying() || p.isInsideVehicle() || p.isDead() || p.isSleeping()) return true;
+        if (now - d.lastGlide < plugin.cfg("exemptions.glide-grace-ms", 1500)) return true;
+
+        // Launched (wind charge, explosion, mace, knockback): exempt until they actually land again
+        if (d.launched) {
+            boolean landed = now - d.lastVelocity > 400
+                    && (p.isOnGround() || Util.specialAt(p.getLocation())) && Util.nearGround(p.getLocation());
+            boolean timeout = now - d.lastLaunchStart > plugin.cfg("exemptions.max-launch-ms", 10000);
+            if (landed || timeout) {
+                d.launched = false;
+                d.lastLanding = now;
+            } else {
+                return true;
+            }
+        }
+        if (now - d.lastLanding < plugin.cfg("exemptions.landing-grace-ms", 750)) return true;
+
+        long pingGrace = Math.min(1000, Math.max(0, p.getPing()) * 2L);
+        if (now - d.lastTeleport < 1500 + pingGrace
+                || now - d.lastVelocity < plugin.cfg("exemptions.knockback-ms", 1800) + pingGrace
+                || now - d.joinTime < 3000) return true;
         return plugin.isLagging();
     }
 
@@ -288,7 +394,7 @@ public class MovementChecks implements Listener {
         long now = System.currentTimeMillis();
         for (Player p : Bukkit.getOnlinePlayers()) {
             PlayerData d = plugin.data(p);
-            if (exempt(p, d, now) || now - d.lastVelocity < 4500) {
+            if (exempt(p, d, now) || now - d.lastVelocity < 4500 || now - d.lastLanding < 2000) {
                 d.hoverSamples = 0;
                 continue;
             }
