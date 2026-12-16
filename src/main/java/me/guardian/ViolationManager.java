@@ -43,7 +43,12 @@ public class ViolationManager {
         return ChatColor.translateAlternateColorCodes('&', s);
     }
 
-    public void flag(Player p, String check, double add, String info) {
+    /**
+     * Records a flag. Returns true only when the check should act (setback / cancel): the flag is cheat-like
+     * (not explained by lag, knockback or a teleport) AND the player already has enough VL on this check.
+     * So the first few flags never rubber-band or block a legit player.
+     */
+    public boolean flag(Player p, String check, double add, String info) {
         PlayerData d = plugin.data(p);
         ActivityLog.Verdict verdict = plugin.activity().flag(p, check, info);
         if (verdict != ActivityLog.Verdict.CHEAT && cfg().getBoolean("logging.soften-explained-flags", true)) {
@@ -78,10 +83,17 @@ public class ViolationManager {
                     + " VL=" + Util.f(vl) + " ping=" + p.getPing());
         }
 
+        boolean cheat = verdict == ActivityLog.Verdict.CHEAT;
         if (vl >= max) {
-            d.vl.put(check, 0.0);
-            punish(p, check, vl);
+            if (cheat) {
+                d.vl.put(check, 0.0);
+                punish(p, check, vl);
+            } else {
+                d.vl.put(check, max * 0.9); // never punish on a flag that lag/knockback explains
+            }
         }
+        if (!cfg().getBoolean("setbacks.enabled", true)) return false;
+        return cheat && vl >= cfg().getDouble("setbacks.min-vl", 3.0);
     }
 
     private void punish(Player p, String check, double vl) {

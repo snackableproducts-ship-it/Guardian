@@ -48,33 +48,39 @@ public class WorldChecks implements Listener {
         Location eye = p.getEyeLocation();
         Vector eyeV = eye.toVector();
 
-        // Nuker (too many blocks per second). Instant-break blocks (grass, flowers, crops...) are ignored.
-        if (V.enabled("nuker") && b.getType().getHardness() > 0.05f) {
+        boolean instant = b.getType().getHardness() <= 0.05f; // grass, flowers, crops, torches...
+        boolean bedrock = Util.isBedrock(p, d);
+
+        // Nuker (too many blocks per second). Instant-break blocks are ignored.
+        if (V.enabled("nuker") && !instant) {
             int n = countRecent(d.breaks, now);
-            int max = (int) plugin.cfg("checks.nuker.max-per-second", 12);
+            int max = (int) plugin.cfg("checks.nuker.max-per-second", 15);
             if (n > max) {
-                V.flag(p, "nuker", 1.0, n + " blocks/s");
-                e.setCancelled(true);
-                return;
+                if (V.flag(p, "nuker", 1.0, n + " blocks/s")) { e.setCancelled(true); return; }
             }
         }
 
-        // Block reach
-        if (V.enabled("blockreach")) {
+        // Block reach (uses the player's real block_interaction_range attribute, 4.5 in survival)
+        if (V.enabled("blockreach") && !bedrock) {
             BoundingBox box = BoundingBox.of(b);
             double dist = eyeV.distance(Util.closestPoint(eyeV, box));
-            double max = plugin.cfg("checks.blockreach.max-distance", 5.6);
+            double max = Util.attr(p, "block_interaction_range", 4.5)
+                    + plugin.cfg("checks.blockreach.leeway", 1.5) + Math.min(p.getPing(), 300) / 1000.0 * 3.0;
             if (dist > max) {
-                V.flag(p, "blockreach", 1.0, Util.f(dist) + " blocks");
-                e.setCancelled(true);
-                return;
+                if (V.flag(p, "blockreach", 1.0, Util.f(dist) + " blocks (max " + Util.f(max) + ")")) { e.setCancelled(true); return; }
             }
         }
 
-        // Breaking blocks that are completely hidden behind other blocks
-        if (V.enabled("blockwall") && !visible(p.getWorld(), eye, b)) {
-            V.flag(p, "blockwall", 1.0, "broke hidden " + b.getType().name().toLowerCase());
-            e.setCancelled(true);
+        // Breaking blocks that are completely hidden behind other blocks (x-ray style). Needs several
+        // hidden breaks within 20s before it flags, so one odd angle never counts.
+        if (V.enabled("blockwall") && !instant && !bedrock && !visible(p.getWorld(), eye, b)) {
+            if (now - d.lastBlockwall > 20_000) d.blockwallBuffer = 0;
+            d.lastBlockwall = now;
+            d.blockwallBuffer += 1;
+            if (d.blockwallBuffer >= plugin.cfg("checks.blockwall.buffer", 4)) {
+                d.blockwallBuffer = 2;
+                if (V.flag(p, "blockwall", 1.0, "broke hidden " + b.getType().name().toLowerCase())) e.setCancelled(true);
+            }
         }
     }
 
@@ -94,6 +100,10 @@ public class WorldChecks implements Listener {
                     dir.normalize();
                     RayTraceResult r = w.rayTraceBlocks(eye, dir, len, FluidCollisionMode.NEVER, true);
                     if (r == null || r.getHitBlock() == null || r.getHitBlock().equals(b)) return true;
+                    // a ray stopped by a block touching the target still counts (edges/corners)
+                    Block hb = r.getHitBlock();
+                    if (Math.abs(hb.getX() - b.getX()) + Math.abs(hb.getY() - b.getY()) + Math.abs(hb.getZ() - b.getZ()) <= 1
+                            && r.getHitPosition().distance(pt) < 0.75) return true;
                 }
             }
         }
@@ -107,49 +117,49 @@ public class WorldChecks implements Listener {
         PlayerData d = plugin.data(p);
         long now = System.currentTimeMillis();
 
-        // FastPlace
+        // FastPlace (holding right-click places ~5/s; fast bridging and lag bursts can reach ~12)
         if (V.enabled("fastplace")) {
             int n = countRecent(d.places, now);
-            int max = (int) plugin.cfg("checks.fastplace.max-per-second", 9);
+            int max = (int) plugin.cfg("checks.fastplace.max-per-second", 16);
             if (n > max) {
-                V.flag(p, "fastplace", 1.0, n + " blocks/s");
-                e.setCancelled(true);
-                return;
+                if (V.flag(p, "fastplace", 1.0, n + " blocks/s")) { e.setCancelled(true); return; }
             }
         }
 
-        // Scaffold: block placed against a block the player isn't looking at.
-        // Compares against the last few rotations because use-packets can arrive before the rotation packet.
-        if (V.enabled("scaffold") && !plugin.isLagging()) {
+        // Scaffold: placing against a block face the player can't possibly be aiming at.
+        // Lenient on purpose: the aim ray only has to pass near the block (lag, fast turning, bridging),
+        // the last few rotations are tried too, and Bedrock (touch placing) is skipped.
+        if (V.enabled("scaffold") && !plugin.isLagging() && !Util.isBedrock(p, d)) {
             Block against = e.getBlockAgainst();
-            if (against.getType().isSolid() && !against.isLiquid()
-                    && e.getBlockReplacedState().getType().isAir()) {
+            if (against.getType().isSolid() && !against.isLiquid() && e.getBlockReplacedState().getType().isAir()) {
                 Location eye = p.getEyeLocation();
-                boolean ok = rayHits(p, eye, against);
+                boolean ok = aimsNear(eye, against);
                 if (!ok) {
                     for (float[] look : d.looks) {
                         Location tmp = eye.clone();
                         tmp.setYaw(look[0]);
                         tmp.setPitch(look[1]);
-                        if (rayHits(p, tmp, against)) { ok = true; break; }
+                        if (aimsNear(tmp, against)) { ok = true; break; }
                     }
                 }
                 if (ok) {
-                    d.scaffoldBuffer = Math.max(0, d.scaffoldBuffer - 0.5);
+                    d.scaffoldBuffer = Math.max(0, d.scaffoldBuffer - 1.0);
                 } else {
                     d.scaffoldBuffer += 1;
-                    if (d.scaffoldBuffer >= 3) {
-                        V.flag(p, "scaffold", 1.0, "placed against unseen face");
-                        d.scaffoldBuffer = 1;
-                        e.setCancelled(true);
+                    if (d.scaffoldBuffer >= plugin.cfg("checks.scaffold.buffer", 6)) {
+                        d.scaffoldBuffer = 3;
+                        if (V.flag(p, "scaffold", 1.0, "placed against a block it wasn't aiming at")) e.setCancelled(true);
                     }
                 }
             }
         }
     }
 
-    private boolean rayHits(Player p, Location eye, Block against) {
-        RayTraceResult r = p.getWorld().rayTraceBlocks(eye, eye.getDirection(), 6.5, FluidCollisionMode.NEVER, false);
-        return r != null && against.equals(r.getHitBlock());
+    /** True if the look ray passes through the block grown by a margin (no world ray: nothing can "block" it). */
+    private boolean aimsNear(Location eye, Block against) {
+        double m = plugin.cfg("checks.scaffold.margin", 0.6);
+        BoundingBox box = BoundingBox.of(against).expand(m);
+        if (box.contains(eye.toVector())) return true;
+        return box.rayTrace(eye.toVector(), eye.getDirection(), 7.0) != null;
     }
 }

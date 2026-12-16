@@ -125,20 +125,26 @@ lag:
   min-tps: 17.0           # movement checks pause while TPS is below this (Aternos lags!)
 
 # Per-check settings. Add 'action: ban' (or a 'commands:' list) under a check to override punishments.
+# Setbacks / cancelled actions only happen for CHEAT-LIKE flags once a player has this much VL on that check.
+# Before that (and for any flag explained by lag/knockback/teleports) it only alerts staff and logs.
+setbacks:
+  enabled: true
+  min-vl: 3.0
+
 checks:
-  speed:       { enabled: true, max-vl: 15, max-ground: 0.38, max-air: 0.68, buffer: 5 }
-  fly:         { enabled: true, max-vl: 12, tolerance: 0.10, buffer: 3, max-jump-height: 1.45 }
-  nofall:      { enabled: true, max-vl: 10 }
+  speed:       { enabled: true, max-vl: 20, max-ground: 0.42, max-air: 0.72, buffer: 8 }
+  fly:         { enabled: true, max-vl: 15, tolerance: 0.10, buffer: 3, max-jump-height: 1.45 }
+  nofall:      { enabled: true, max-vl: 12 }
   jesus:       { enabled: true, max-vl: 12 }
   step:        { enabled: true, max-vl: 10 }
-  phase:       { enabled: true, max-vl: 8 }
-  timer:       { enabled: true, max-vl: 15, threshold-ms: 250, max-credit-ms: 1500 }
-  reach:       { enabled: true, max-vl: 10, max-distance: 3.0, leeway: 0.45 }
-  killaura:    { enabled: true, max-vl: 10, max-angle: 85, max-targets: 3 }
-  hitwall:     { enabled: true, max-vl: 10 }
-  autoclicker: { enabled: true, max-vl: 8, max-cps: 22, min-std-ms: 8 }
-  blockreach:  { enabled: true, max-vl: 10, max-distance: 5.6 }
-  blockwall:   { enabled: true, max-vl: 10 }
-  nuker:       { enabled: true, max-vl: 8, max-per-second: 12 }   # disable if you use vein-miner / tree-chopper plugins
-  fastplace:   { enabled: true, max-vl: 10, max-per-second: 9 }
-  scaffold:    { enabled: true, max-vl: 12 }
+  phase:       { enabled: true, max-vl: 10 }
+  timer:       { enabled: true, max-vl: 20, threshold-ms: 600, max-credit-ms: 1000 }
+  reach:       { enabled: true, max-vl: 12, leeway: 0.9 }
+  killaura:    { enabled: true, max-vl: 12, max-angle: 100, max-targets: 5 }
+  hitwall:     { enabled: true, max-vl: 12 }
+  autoclicker: { enabled: true, max-vl: 15, max-cps: 25, min-std-ms: 5 }
+  blockreach:  { enabled: true, max-vl: 12, leeway: 1.5 }
+  blockwall:   { enabled: true, max-vl: 12, buffer: 4 }
+  nuker:       { enabled: true, max-vl: 10, max-per-second: 15 }   # disable if you use vein-miner / tree-chopper plugins
+  fastplace:   { enabled: true, max-vl: 12, max-per-second: 16 }
+  scaffold:    { enabled: true, max-vl: 15, buffer: 6, margin: 0.6 }

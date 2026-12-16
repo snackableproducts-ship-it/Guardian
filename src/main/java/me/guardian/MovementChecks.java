@@ -178,24 +178,9 @@ public class MovementChecks implements Listener {
         }
     }
 
-    /** Bedrock players (Geyser/Floodgate) move with different physics, so movement checks skip them. */
-    private static boolean isBedrock(Player p, PlayerData d) {
-        if (d.bedrock != null) return d.bedrock;
-        boolean result = false;
-        try {
-            Class<?> api = Class.forName("org.geysermc.floodgate.api.FloodgateApi");
-            Object inst = api.getMethod("getInstance").invoke(null);
-            result = (Boolean) api.getMethod("isFloodgatePlayer", java.util.UUID.class).invoke(inst, p.getUniqueId());
-        } catch (Throwable ignored) {
-            result = p.getName().startsWith(".") || p.getName().startsWith("*"); // common Floodgate prefixes
-        }
-        d.bedrock = result;
-        return result;
-    }
-
     private boolean exempt(Player p, PlayerData d, long now) {
         if (Util.canBypass(p)) return true;
-        if (plugin.getConfig().getBoolean("exemptions.bedrock-movement", true) && isBedrock(p, d)) return true;
+        if (plugin.getConfig().getBoolean("exemptions.bedrock-movement", true) && Util.isBedrock(p, d)) return true;
         GameMode gm = p.getGameMode();
         if (gm == GameMode.CREATIVE || gm == GameMode.SPECTATOR) return true;
         if (p.isGliding() || p.isRiptiding()) {
@@ -282,14 +267,13 @@ public class MovementChecks implements Listener {
 
         // ---------------- Timer (client sending moves faster than 20/s)
         if (V.enabled("timer") && d.lastMoveTime != 0) {
-            double credit = plugin.cfg("checks.timer.max-credit-ms", 1500);
-            double limit = plugin.cfg("checks.timer.threshold-ms", 250);
+            double credit = plugin.cfg("checks.timer.max-credit-ms", 1000);
+            double limit = plugin.cfg("checks.timer.threshold-ms", 600);
             d.timerBalance += 50 - gap;
             if (d.timerBalance < -credit) d.timerBalance = -credit;
-            if (d.timerBalance > limit) {
-                V.flag(p, "timer", 1.0, "balance=" + (int) d.timerBalance + "ms");
+            if (d.timerBalance > limit + Math.min(500, p.getPing())) {
+                if (V.flag(p, "timer", 1.0, "balance=" + (int) d.timerBalance + "ms")) flagged = true;
                 d.timerBalance = 0;
-                flagged = true;
             }
         }
 
@@ -299,39 +283,47 @@ public class MovementChecks implements Listener {
             Block head = to.clone().add(0, 1, 0).getBlock();
             if (feet.getType().isOccluding() && head.getType().isOccluding()
                     && !from.getBlock().getType().isOccluding()) {
-                V.flag(p, "phase", 2.0, "moved into " + feet.getType().name().toLowerCase());
-                flagged = true;
-                toSafe = true;
+                if (V.flag(p, "phase", 2.0, "moved into " + feet.getType().name().toLowerCase())) {
+                    flagged = true;
+                    toSafe = true;
+                }
             }
         }
 
         // ---------------- Speed
         if (V.enabled("speed")) {
-            double limit = (onGround && d.wasOnGround)
-                    ? plugin.cfg("checks.speed.max-ground", 0.38)
-                    : plugin.cfg("checks.speed.max-air", 0.68);
+            // Ground limit only after several real ground ticks: the first ticks of a (sprint) jump and the
+            // landing tick still carry air momentum and must use the air limit.
+            boolean realGround = onGround && p.isOnGround() && d.groundTicks >= 3;
+            double limit = realGround
+                    ? plugin.cfg("checks.speed.max-ground", 0.42)
+                    : plugin.cfg("checks.speed.max-air", 0.72);
             PotionEffect fx = Util.effect(p, "speed");
             if (fx != null) limit *= 1.0 + 0.2 * (fx.getAmplifier() + 1);
             limit *= Math.max(1.0, p.getWalkSpeed() / 0.2);
+            // movement_speed attribute covers boots enchants, modded effects, plugins, etc.
+            limit *= Math.max(1.0, Util.attr(p, "movement_speed", 0.1) / 0.1 / (fx != null ? 1.0 + 0.2 * (fx.getAmplifier() + 1) : 1.0));
+            if (Util.effect(p, "dolphins_grace") != null) limit *= 2.5;
+            if (p.isSwimming()) limit *= 1.5;
             if (Util.nearIce(to)) limit *= 1.9;
             if (special) limit *= 1.6;
 
             if (h > limit) d.speedBuffer += 1.0 + (h / limit - 1.0) * 2.0;
             else d.speedBuffer = Math.max(0, d.speedBuffer - 0.35);
 
-            if (d.speedBuffer >= plugin.cfg("checks.speed.buffer", 5)) {
-                V.flag(p, "speed", 1.0, Util.f(h) + " b/t, limit " + Util.f(limit));
-                d.speedBuffer = 2;
-                flagged = true;
+            if (d.speedBuffer >= plugin.cfg("checks.speed.buffer", 8)) {
+                if (V.flag(p, "speed", 1.0, Util.f(h) + " b/t, limit " + Util.f(limit))) flagged = true;
+                d.speedBuffer = 3;
             }
         }
 
         // ---------------- Step (instant climbing)
         if (V.enabled("step") && consecutive && onGround && !special && !recentSpecial
-                && dy > 0.7 && Util.effect(p, "jump_boost") == null) {
-            V.flag(p, "step", 1.0, "dy=" + Util.f(dy));
-            flagged = true;
-            toSafe = true;
+                && dy > 0.9 && Util.effect(p, "jump_boost") == null) {
+            if (V.flag(p, "step", 1.0, "dy=" + Util.f(dy))) {
+                flagged = true;
+                toSafe = true;
+            }
         }
 
         // ---------------- Fly (vertical prediction)
@@ -358,10 +350,11 @@ public class MovementChecks implements Listener {
                 if (diff > tol && !withinJump && !Util.standingOnEntity(p)) {
                     d.flyBuffer += 1;
                     if (d.flyBuffer >= plugin.cfg("checks.fly.buffer", 3)) {
-                        V.flag(p, "fly", 1.0, "dy=" + Util.f(dy) + " expected=" + Util.f(expected));
+                        if (V.flag(p, "fly", 1.0, "dy=" + Util.f(dy) + " expected=" + Util.f(expected))) {
+                            flagged = true;
+                            toSafe = true;
+                        }
                         d.flyBuffer = 1;
-                        flagged = true;
-                        toSafe = true;
                     }
                 } else {
                     d.flyBuffer = Math.max(0, d.flyBuffer - 0.5);
@@ -374,10 +367,11 @@ public class MovementChecks implements Listener {
             if (p.isOnGround() && dy < -0.2 && !special && !recentSpecial && Util.airBelow(to, 1.6)) {
                 d.fakeGroundTicks++;
                 if (d.fakeGroundTicks >= 3) {
-                    V.flag(p, "nofall", 1.0, "spoofed onGround, dy=" + Util.f(dy));
+                    if (V.flag(p, "nofall", 1.0, "spoofed onGround, dy=" + Util.f(dy))) {
+                        flagged = true;
+                        toSafe = true;
+                    }
                     d.fakeGroundTicks = 0;
-                    flagged = true;
-                    toSafe = true;
                 }
             } else {
                 d.fakeGroundTicks = 0;
@@ -397,8 +391,7 @@ public class MovementChecks implements Listener {
             if (d.waterWalkTicks >= 12) {
                 d.waterWalkTicks = 0;
                 if (!Util.standingOnEntity(p)) {
-                    V.flag(p, "jesus", 1.0, "walking on water");
-                    flagged = true;
+                    if (V.flag(p, "jesus", 1.0, "walking on water")) flagged = true;
                 }
             }
         }
@@ -411,6 +404,7 @@ public class MovementChecks implements Listener {
             d.lastDeltaY = dy;
         }
         d.wasOnGround = onGround;
+        d.groundTicks = (onGround && p.isOnGround()) ? d.groundTicks + 1 : 0;
         d.lastMoveTime = now;
     }
 
@@ -435,11 +429,11 @@ public class MovementChecks implements Listener {
             if (d.hoverSamples == 0) d.hoverStartY = loc.getY();
             d.hoverSamples++;
             // ~5 samples = ~2 seconds continuously airborne without dropping
-            if (d.hoverSamples >= 5 && d.hoverStartY - loc.getY() < 1.5) {
-                V.flag(p, "fly", 2.0, "hovering in air");
+            if (d.hoverSamples >= 7 && d.hoverStartY - loc.getY() < 1.5) {
+                boolean act = V.flag(p, "fly", 2.0, "hovering in air");
                 d.hoverSamples = 0;
                 Location safe = d.lastSafe;
-                if (safe != null && safe.getWorld() != null && safe.getWorld().equals(loc.getWorld())) {
+                if (act && safe != null && safe.getWorld() != null && safe.getWorld().equals(loc.getWorld())) {
                     d.lastSetback = now;
                     p.teleport(safe);
                 }

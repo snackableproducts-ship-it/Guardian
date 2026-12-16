@@ -28,6 +28,33 @@ final class Util {
         return Math.max(lo, Math.min(hi, v));
     }
 
+    /** Bedrock players (Geyser/Floodgate) have different movement, reach and touch placing. */
+    static boolean isBedrock(Player p, PlayerData d) {
+        if (d.bedrock != null) return d.bedrock;
+        boolean result;
+        try {
+            Class<?> api = Class.forName("org.geysermc.floodgate.api.FloodgateApi");
+            Object inst = api.getMethod("getInstance").invoke(null);
+            result = (Boolean) api.getMethod("isFloodgatePlayer", java.util.UUID.class).invoke(inst, p.getUniqueId());
+        } catch (Throwable ignored) {
+            result = p.getName().startsWith(".") || p.getName().startsWith("*");
+        }
+        d.bedrock = result;
+        return result;
+    }
+
+    /** Value of an attribute by key (e.g. "block_interaction_range"), or def if missing. */
+    static double attr(Player p, String key, double def) {
+        try {
+            org.bukkit.attribute.Attribute a = org.bukkit.Registry.ATTRIBUTE.get(org.bukkit.NamespacedKey.minecraft(key));
+            if (a == null) return def;
+            org.bukkit.attribute.AttributeInstance inst = p.getAttribute(a);
+            return inst == null ? def : inst.getValue();
+        } catch (Throwable t) {
+            return def;
+        }
+    }
+
     static boolean canBypass(Player p) {
         return p.hasPermission("guardian.bypass");
     }

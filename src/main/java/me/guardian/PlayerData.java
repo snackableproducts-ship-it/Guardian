@@ -25,7 +25,7 @@ public class PlayerData {
     public Boolean bedrock; // cached floodgate lookup
 
     // movement
-    public int airTicks;
+    public int airTicks, groundTicks;
     public boolean wasOnGround;
     public double lastDeltaY;
     public double speedBuffer, flyBuffer, timerBalance;
@@ -42,7 +42,8 @@ public class PlayerData {
     // world
     public final ArrayDeque<Long> breaks = new ArrayDeque<>();
     public final ArrayDeque<Long> places = new ArrayDeque<>();
-    public double scaffoldBuffer;
+    public double scaffoldBuffer, blockwallBuffer, reachBuffer;
+    public long lastBlockwall;
 
     public PlayerData(UUID uuid) {
         this.uuid = uuid;
