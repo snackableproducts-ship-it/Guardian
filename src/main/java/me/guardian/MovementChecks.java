@@ -13,6 +13,8 @@ import org.bukkit.entity.AbstractWindCharge;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Explosive;
 import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.block.BlockPistonExtendEvent;
+import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
@@ -136,6 +138,17 @@ public class MovementChecks implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onBlockExplode(BlockExplodeEvent e) { // beds, respawn anchors
         knockNear(e.getBlock().getLocation().add(0.5, 0.5, 0.5), plugin.cfg("exemptions.explosion-radius", 12.0));
+    }
+
+    /** Pistons (and slime-block flying machines) push players around. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPistonOut(BlockPistonExtendEvent e) {
+        knockNear(e.getBlock().getLocation().add(0.5, 0.5, 0.5), 3.5 + e.getBlocks().size());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPistonIn(BlockPistonRetractEvent e) {
+        knockNear(e.getBlock().getLocation().add(0.5, 0.5, 0.5), 3.5 + e.getBlocks().size());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

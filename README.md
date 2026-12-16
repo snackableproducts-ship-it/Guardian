@@ -23,6 +23,8 @@ configurable punishments, `violations.log`.
 ## Commands
 `/gac alerts` toggle alerts · `/gac status` · `/gac info <player>` · `/gac reset <player>` · `/gac reload`
 
+**Tuning false flags:** `/gac debug` shows every raw check failure live with its confidence. Set `sensitivity: low|medium|high` in config.yml (or per check).
+
 **Punishments:** `/gac kick <player> [reason]` · `/gac ban <player> [7d|12h|perm] [reason]` · `/gac unban <player>` ·
 `/gac bans` · `/gac preview <kick|ban|tempban>` (see your screen design in chat)
 

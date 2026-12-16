@@ -146,7 +146,7 @@ public class GuardPlugin extends JavaPlugin implements Listener, CommandExecutor
     }
 
     private static final String[] SUBS = {"alerts", "status", "info", "reset", "reload", "kick", "ban", "unban",
-            "bans", "preview", "troll", "logs", "inspect", "blocks"};
+            "bans", "preview", "troll", "logs", "inspect", "blocks", "debug"};
 
     private void help(CommandSender s) {
         msg(s, "&f&lGuardian Anti-Cheat &7v" + getDescription().getVersion());
@@ -157,6 +157,7 @@ public class GuardPlugin extends JavaPlugin implements Listener, CommandExecutor
                 {"ban <player> [duration|perm] [reason]", "ban (e.g. 7d, 12h, perm)"},
                 {"unban <player>", "remove a Guardian ban"}, {"bans", "list active bans"},
                 {"preview <kick|ban|tempban>", "preview a screen in chat"},
+                {"debug", "see every raw check failure live"},
                 {"logs <player> [page] [all]", "activity timeline (add 'all' for movement)"},
                 {"inspect <player> [minutes]", "hacking / lag / knockback verdict"},
                 {"blocks [radius] [minutes]", "who placed/broke blocks near you"},
@@ -179,6 +180,14 @@ public class GuardPlugin extends JavaPlugin implements Listener, CommandExecutor
             case "kick", "ban", "unban", "bans", "preview" -> {
                 if (!s.hasPermission("guardian.punish")) { msg(s, "&cNo permission."); return true; }
                 punishCommand(s, sub, a);
+                return true;
+            }
+            case "debug" -> {
+                if (!(s instanceof Player p)) { msg(s, "&cPlayers only."); return true; }
+                if (!p.hasPermission("guardian.admin")) { msg(s, "&cNo permission."); return true; }
+                msg(s, violations.toggleDebug(p)
+                        ? "&aDebug on: &7you'll see every raw check failure with its confidence."
+                        : "&cDebug off.");
                 return true;
             }
             case "logs", "inspect", "blocks" -> {
@@ -212,6 +221,13 @@ public class GuardPlugin extends JavaPlugin implements Listener, CommandExecutor
             for (String ck : CHECKS) if (violations.enabled(ck)) on.add(ck);
             msg(s, "&7TPS: &f" + Util.f(tps) + " &7| Lagging: &f" + isLagging());
             msg(s, "&7Enabled checks (" + on.size() + "/" + CHECKS.length + "): &f" + String.join(", ", on));
+            Map<String, Long> muted = violations.muted();
+            if (!muted.isEmpty()) {
+                List<String> m = new ArrayList<>();
+                muted.forEach((k, v) -> m.add(k + " (" + Math.max(1, (v - System.currentTimeMillis()) / 60000) + "m)"));
+                msg(s, "&eAuto-muted checks: &f" + String.join(", ", m));
+            }
+            msg(s, "&7Sensitivity: &f" + getConfig().getString("sensitivity", "medium"));
             msg(s, "&7Auto-punishment: &f" + getConfig().getString("punishments.action", "kick")
                     + " &7| Active bans: &f" + punishments.activeBans().size());
         } else {

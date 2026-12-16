@@ -14,6 +14,9 @@ public class PlayerData {
 
     public final Map<String, Double> vl = new HashMap<>();
     public final Map<String, Long> lastAlert = new HashMap<>();
+    // confidence engine: how consistently each check has failed recently (decays over time)
+    public final Map<String, Double> confidence = new HashMap<>();
+    public final Map<String, Long> confidenceTime = new HashMap<>();
 
     // timing / exemptions
     public long lastTeleport, lastVelocity, lastSetback, lastSpecialTime, lastMoveTime;

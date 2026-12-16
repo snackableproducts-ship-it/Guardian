@@ -125,6 +125,21 @@ lag:
   min-tps: 17.0           # movement checks pause while TPS is below this (Aternos lags!)
 
 # Per-check settings. Add 'action: ban' (or a 'commands:' list) under a check to override punishments.
+# How sure Guardian must be before a check counts at all.
+#   low    = needs ~5 consistent failures (fewest false flags)
+#   medium = ~3-4 consistent failures (default)
+#   high   = ~2 failures (catches more, more false flags)
+# Override per check:  checks.<name>.sensitivity: low
+sensitivity: medium
+
+# If one check flags several DIFFERENT players within a few minutes, it's treated as a false flag
+# (bad check, lag, a plugin) and that check is muted to alerts/logs only for a while.
+auto-mute:
+  enabled: true
+  players: 3
+  window-seconds: 300
+  minutes: 30
+
 # Setbacks / cancelled actions only happen for CHEAT-LIKE flags once a player has this much VL on that check.
 # Before that (and for any flag explained by lag/knockback/teleports) it only alerts staff and logs.
 setbacks:
