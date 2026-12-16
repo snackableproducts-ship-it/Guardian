@@ -34,6 +34,7 @@ public class GuardPlugin extends JavaPlugin implements Listener, CommandExecutor
     private final Map<UUID, PlayerData> data = new HashMap<>();
     private ViolationManager violations;
     private PunishmentManager punishments;
+    private ActivityLog activity;
     private TrollManager troll;
     private TrollCommand trollCommand;
     private volatile long lastLagSpike = 0;
@@ -45,6 +46,8 @@ public class GuardPlugin extends JavaPlugin implements Listener, CommandExecutor
     public void onEnable() {
         saveDefaultConfig();
         violations = new ViolationManager(this);
+        activity = new ActivityLog(this);
+        getServer().getPluginManager().registerEvents(activity, this);
         punishments = new PunishmentManager(this);
         getServer().getPluginManager().registerEvents(punishments, this);
         troll = new TrollManager(this);
@@ -84,6 +87,15 @@ public class GuardPlugin extends JavaPlugin implements Listener, CommandExecutor
     @Override
     public void onDisable() {
         if (troll != null) troll.shutdown();
+        if (activity != null) activity.shutdown();
+    }
+
+    public ActivityLog activity() {
+        return activity;
+    }
+
+    public double tps() {
+        return tps;
     }
 
     public PunishmentManager punishments() {
@@ -123,6 +135,7 @@ public class GuardPlugin extends JavaPlugin implements Listener, CommandExecutor
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
         data.remove(e.getPlayer().getUniqueId());
+        activity.forget(e.getPlayer().getUniqueId());
     }
 
     // ------------------------------------------------------------------ commands
@@ -133,7 +146,7 @@ public class GuardPlugin extends JavaPlugin implements Listener, CommandExecutor
     }
 
     private static final String[] SUBS = {"alerts", "status", "info", "reset", "reload", "kick", "ban", "unban",
-            "bans", "preview", "troll"};
+            "bans", "preview", "troll", "logs", "inspect", "blocks"};
 
     private void help(CommandSender s) {
         msg(s, "&f&lGuardian Anti-Cheat &7v" + getDescription().getVersion());
@@ -144,6 +157,9 @@ public class GuardPlugin extends JavaPlugin implements Listener, CommandExecutor
                 {"ban <player> [duration|perm] [reason]", "ban (e.g. 7d, 12h, perm)"},
                 {"unban <player>", "remove a Guardian ban"}, {"bans", "list active bans"},
                 {"preview <kick|ban|tempban>", "preview a screen in chat"},
+                {"logs <player> [page] [all]", "activity timeline (add 'all' for movement)"},
+                {"inspect <player> [minutes]", "hacking / lag / knockback verdict"},
+                {"blocks [radius] [minutes]", "who placed/broke blocks near you"},
                 {"troll", "open the troll menu"}, {"reload", "reload all config files"}};
         for (String[] l : lines) s.sendMessage(ChatColor.translateAlternateColorCodes('&', "&8 \u2022 &f/gac " + l[0] + " &7- " + l[1]));
     }
@@ -163,6 +179,11 @@ public class GuardPlugin extends JavaPlugin implements Listener, CommandExecutor
             case "kick", "ban", "unban", "bans", "preview" -> {
                 if (!s.hasPermission("guardian.punish")) { msg(s, "&cNo permission."); return true; }
                 punishCommand(s, sub, a);
+                return true;
+            }
+            case "logs", "inspect", "blocks" -> {
+                if (!s.hasPermission("guardian.admin")) { msg(s, "&cNo permission."); return true; }
+                logCommand(s, sub, a);
                 return true;
             }
             case "alerts" -> {
@@ -208,6 +229,78 @@ public class GuardPlugin extends JavaPlugin implements Listener, CommandExecutor
             }
         }
         return true;
+    }
+
+    private void logCommand(CommandSender s, String sub, String[] a) {
+        String c = "&8 \u2022 ";
+        switch (sub) {
+            case "blocks" -> {
+                if (!(s instanceof Player p)) { msg(s, "&cPlayers only."); return; }
+                int radius = a.length > 1 ? parse(a[1], 8) : 8;
+                int minutes = a.length > 2 ? parse(a[2], 60) : 60;
+                List<ActivityLog.BlockEntry> list = activity.blocksNear(p.getLocation(), Math.min(radius, 64), minutes * 60_000L);
+                msg(s, "&7Block changes within &f" + radius + " &7blocks, last &f" + minutes + "m&7: &f" + list.size());
+                for (int i = 0; i < Math.min(15, list.size()); i++) {
+                    ActivityLog.BlockEntry b = list.get(i);
+                    s.sendMessage(color(c + "&8" + ActivityLog.time(b.time()) + " &f" + b.player() + (b.placed() ? " &aplaced " : " &cbroke ")
+                            + "&7" + b.type() + " &8@ " + b.x() + "," + b.y() + "," + b.z()));
+                }
+                if (list.size() > 15) msg(s, "&8...and " + (list.size() - 15) + " more (full history in plugins/Guardian/logs)");
+            }
+            case "logs" -> {
+                if (a.length < 2) { msg(s, "&cUsage: /gac logs <player> [page] [all]"); return; }
+                java.util.UUID id = activity.find(a[1]);
+                if (id == null) { msg(s, "&cNo activity recorded for " + a[1] + "."); return; }
+                boolean all = a.length > 2 && a[a.length - 1].equalsIgnoreCase("all");
+                int page = a.length > 2 && !a[2].equalsIgnoreCase("all") ? Math.max(1, parse(a[2], 1)) : 1;
+                List<ActivityLog.Entry> list = activity.timeline(id, all);
+                int pages = Math.max(1, (list.size() + 11) / 12);
+                page = Math.min(page, pages);
+                msg(s, "&7Activity of &f" + activity.nameOf(id) + " &8(&f" + page + "&8/&f" + pages + "&8)"
+                        + (all ? "" : " &8- add 'all' to include movement samples"));
+                for (int i = (page - 1) * 12; i < Math.min(list.size(), page * 12); i++) {
+                    ActivityLog.Entry e = list.get(i);
+                    String kind = switch (e.kind()) {
+                        case FLAG -> e.verdict() == null ? "&cFLAG" : e.verdict().label;
+                        case BLOCK -> "&6BLOCK";
+                        case COMBAT -> "&dCOMBAT";
+                        case TELEPORT -> "&5TP";
+                        case LAUNCH -> "&bLAUNCH";
+                        case SESSION -> "&aSESSION";
+                        case MOVE -> "&8MOVE";
+                    };
+                    s.sendMessage(color(c + "&8" + ActivityLog.time(e.time()) + " " + kind + " &7" + e.text()));
+                }
+            }
+            case "inspect" -> {
+                if (a.length < 2) { msg(s, "&cUsage: /gac inspect <player> [minutes]"); return; }
+                java.util.UUID id = activity.find(a[1]);
+                if (id == null) { msg(s, "&cNo activity recorded for " + a[1] + "."); return; }
+                int minutes = a.length > 2 ? parse(a[2], 30) : 30;
+                String[] v = activity.verdict(id, minutes);
+                msg(s, "&7Inspection of &f" + activity.nameOf(id) + " &8(last " + minutes + " min)");
+                s.sendMessage(color(c + "&7Verdict: " + v[0]));
+                s.sendMessage(color(c + "&cCheat-like flags: &f" + v[1] + " &8" + v[4]));
+                s.sendMessage(color(c + "&eLag/bug flags: &f" + v[2]));
+                s.sendMessage(color(c + "&bKnockback flags: &f" + v[3]));
+                Player online = Bukkit.getPlayer(id);
+                if (online != null) {
+                    PlayerData d = data(online);
+                    s.sendMessage(color(c + "&7Now: ping &f" + online.getPing() + "ms &7| TPS &f" + Util.f(tps)
+                            + " &7| launched &f" + d.launched + " &7| VL &f" + (d.vl.isEmpty() ? "none" : d.vl.toString())));
+                }
+                s.sendMessage(color(c + "&8Details: /gac logs " + activity.nameOf(id)));
+            }
+            default -> { }
+        }
+    }
+
+    private static int parse(String v, int def) {
+        try { return Integer.parseInt(v); } catch (NumberFormatException e) { return def; }
+    }
+
+    private static String color(String v) {
+        return ChatColor.translateAlternateColorCodes('&', v);
     }
 
     private void punishCommand(CommandSender s, String sub, String[] a) {
@@ -271,6 +364,11 @@ public class GuardPlugin extends JavaPlugin implements Listener, CommandExecutor
         }
         String sub = a[0].toLowerCase(Locale.ROOT);
         if (sub.equals("troll")) return trollCommand.tab(s, Arrays.copyOfRange(a, 1, a.length));
+        if (a.length == 2 && (sub.equals("logs") || sub.equals("inspect"))) {
+            for (Player p : Bukkit.getOnlinePlayers())
+                if (p.getName().toLowerCase(Locale.ROOT).startsWith(a[1].toLowerCase(Locale.ROOT))) out.add(p.getName());
+            return out;
+        }
         if (a.length == 2 && sub.equals("preview")) {
             for (String x : new String[]{"kick", "ban", "tempban"}) if (x.startsWith(a[1].toLowerCase(Locale.ROOT))) out.add(x);
         } else if (a.length == 2 && sub.equals("unban")) {

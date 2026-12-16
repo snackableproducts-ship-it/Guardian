@@ -87,7 +87,10 @@ public class MovementChecks implements Listener {
         PlayerData d = plugin.data(p);
         long now = System.currentTimeMillis();
         d.lastVelocity = now;
-        if (!d.launched) d.lastLaunchStart = now;
+        if (!d.launched) {
+            d.lastLaunchStart = now;
+            plugin.activity().launch(p, "launched (knockback / explosion / wind charge / mace)");
+        }
         d.launched = true;
         d.speedBuffer = 0;
         d.flyBuffer = 0;
@@ -184,13 +187,13 @@ public class MovementChecks implements Listener {
             return true;
         }
         if (p.getAllowFlight() || p.isFlying() || p.isInsideVehicle() || p.isDead() || p.isSleeping()) return true;
-        if (now - d.lastGlide < plugin.cfg("exemptions.glide-grace-ms", 1500)) return true;
+        if (now - d.lastGlide < plugin.cfg("exemptions.glide-grace-ms", 3000)) return true;
 
         // Launched (wind charge, explosion, mace, knockback): exempt until they actually land again
         if (d.launched) {
             boolean landed = now - d.lastVelocity > 400
                     && (p.isOnGround() || Util.specialAt(p.getLocation())) && Util.nearGround(p.getLocation());
-            boolean timeout = now - d.lastLaunchStart > plugin.cfg("exemptions.max-launch-ms", 10000);
+            boolean timeout = now - d.lastLaunchStart > plugin.cfg("exemptions.max-launch-ms", 15000);
             if (landed || timeout) {
                 d.launched = false;
                 d.lastLanding = now;
@@ -198,12 +201,12 @@ public class MovementChecks implements Listener {
                 return true;
             }
         }
-        if (now - d.lastLanding < plugin.cfg("exemptions.landing-grace-ms", 750)) return true;
+        if (now - d.lastLanding < plugin.cfg("exemptions.landing-grace-ms", 2000)) return true;
 
-        long pingGrace = Math.min(1000, Math.max(0, p.getPing()) * 2L);
-        if (now - d.lastTeleport < 1500 + pingGrace
-                || now - d.lastVelocity < plugin.cfg("exemptions.knockback-ms", 1800) + pingGrace
-                || now - d.joinTime < 3000) return true;
+        long pingGrace = Math.min((long) plugin.cfg("exemptions.max-ping-grace-ms", 3000), Math.max(0, p.getPing()) * 3L);
+        if (now - d.lastTeleport < 3000 + pingGrace
+                || now - d.lastVelocity < plugin.cfg("exemptions.knockback-ms", 3500) + pingGrace
+                || now - d.joinTime < 6000) return true;
         return plugin.isLagging();
     }
 
@@ -394,7 +397,7 @@ public class MovementChecks implements Listener {
         long now = System.currentTimeMillis();
         for (Player p : Bukkit.getOnlinePlayers()) {
             PlayerData d = plugin.data(p);
-            if (exempt(p, d, now) || now - d.lastVelocity < 4500 || now - d.lastLanding < 2000) {
+            if (exempt(p, d, now) || now - d.lastVelocity < 6000 || now - d.lastLanding < 3000) {
                 d.hoverSamples = 0;
                 continue;
             }

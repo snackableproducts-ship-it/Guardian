@@ -45,6 +45,10 @@ public class ViolationManager {
 
     public void flag(Player p, String check, double add, String info) {
         PlayerData d = plugin.data(p);
+        ActivityLog.Verdict verdict = plugin.activity().flag(p, check, info);
+        if (verdict != ActivityLog.Verdict.CHEAT && cfg().getBoolean("logging.soften-explained-flags", true)) {
+            add *= cfg().getDouble("logging.explained-flag-weight", 0.25); // lag / knockback flags count much less
+        }
         double vl = d.vl.merge(check, add, Double::sum);
         double max = cfg().getDouble("checks." + check + ".max-vl", 10);
         long now = System.currentTimeMillis();
@@ -61,7 +65,8 @@ public class ViolationManager {
                     .replace("%info%", info)
                     .replace("%vl%", Util.f(vl))
                     .replace("%max%", String.valueOf((int) max))
-                    .replace("%ping%", String.valueOf(p.getPing()));
+                    .replace("%ping%", String.valueOf(p.getPing()))
+                    .replace("%verdict%", verdict.label);
             String full = color(cfg().getString("prefix", "&8[&bGuardian&8] ")) + color(msg);
             for (Player staff : Bukkit.getOnlinePlayers()) {
                 if (staff.hasPermission("guardian.alerts") && !alertsOff.contains(staff.getUniqueId())) {

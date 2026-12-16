@@ -2,7 +2,7 @@
 prefix: "&8[&bGuardian&8] "
 
 messages:
-  alert: "&f%player% &7failed &c%check% &8(&7%info%&8) &7VL &c%vl%&7/&c%max% &8| &7%ping%ms"
+  alert: "&f%player% &7failed &c%check% &8(&7%info%&8) &7VL &c%vl%&7/&c%max% &8| &7%ping%ms &8| %verdict%"
 
 alerts:
   cooldown-ms: 750        # min time between alerts for the same player+check
@@ -95,10 +95,30 @@ decay:
 exemptions:
   wind-charge-radius: 7.0     # players this close to a wind burst are treated as launched
   explosion-radius: 12.0      # TNT, crystals, beds, anchors...
-  knockback-ms: 1800          # extra grace after any velocity (+ up to 1s for high ping)
-  landing-grace-ms: 750       # grace after landing from a launch (keeps momentum from flagging speed)
-  glide-grace-ms: 1500        # grace after elytra / riptide ends
-  max-launch-ms: 10000        # safety cap on a single launch exemption
+  knockback-ms: 3500          # grace after any velocity / hit (plus ping grace below)
+  max-ping-grace-ms: 3000     # extra grace = ping x3, capped at this
+  landing-grace-ms: 2000      # grace after landing from a launch (momentum won't flag speed)
+  glide-grace-ms: 3000        # grace after elytra / riptide ends
+  max-launch-ms: 15000        # safety cap on a single launch exemption
+
+# Activity logger: /gac logs <player>, /gac inspect <player>, /gac blocks [radius] [minutes]
+# Daily files in plugins/Guardian/logs/YYYY-MM-DD.log
+logging:
+  enabled: true
+  to-file: true
+  movement: true              # sample every player's position/speed/state
+  movement-sample-ticks: 20   # 20 = once per second
+  movement-to-file: false     # movement samples are memory-only by default (files get big)
+  blocks: true
+  combat: true
+  launches: true
+  timeline-size: 3000         # entries kept in memory per player
+  block-memory: 100000        # block changes kept in memory for /gac blocks
+  remember-players: 200       # offline players whose timeline is kept
+  high-ping: 250              # flags above this ping are marked LAG/BUG
+  soften-explained-flags: true
+  explained-flag-weight: 0.25 # LAG/BUG and KNOCKBACK flags only add 25% violation level
+  verdict-cheat-flags: 8      # cheat-like flags needed for "LIKELY HACKING"
 
 lag:
   min-tps: 17.0           # movement checks pause while TPS is below this (Aternos lags!)
