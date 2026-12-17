@@ -549,7 +549,7 @@ public class TrollMenu implements Listener {
             d.particle = PARTICLE_CHOICES.get((i + 1) % PARTICLE_CHOICES.size());
             openCreator(pl, d);
         });
-        button(menu, 25, Text.item(Material.POTION, a() + "&lEffect", List.of("&f" + d.effect, "", hint), false), (pl, t) -> {
+        button(menu, 25, Text.item(Material.BREWING_STAND, a() + "&lEffect", List.of("&f" + d.effect, "", hint), false), (pl, t) -> {
             int i = EFFECT_CHOICES.indexOf(d.effect);
             d.effect = EFFECT_CHOICES.get((i + 1) % EFFECT_CHOICES.size());
             openCreator(pl, d);
@@ -737,7 +737,15 @@ public class TrollMenu implements Listener {
             if (!p.isOnline()) return;
             if (!p.hasPermission(TrollPermissions.BASE)) { p.closeInventory(); return; }
             if (p.getOpenInventory().getTopInventory() != top) return; // menu changed meanwhile
-            c.click(p, type);
+            try {
+                c.click(p, type);
+            } catch (Throwable ex) {
+                // Never let a menu bug take down the player or the server: report it instead.
+                plugin.getLogger().log(java.util.logging.Level.SEVERE, "Troll menu error for " + p.getName(), ex);
+                p.closeInventory();
+                m.tell(p, "menu-error", "&cThat menu hit an error and was closed. &7Details are in the server console: &f%err%",
+                        "%err%", ex.getClass().getSimpleName() + (ex.getMessage() == null ? "" : ": " + ex.getMessage()));
+            }
         });
     }
 

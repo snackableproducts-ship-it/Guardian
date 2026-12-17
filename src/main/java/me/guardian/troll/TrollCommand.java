@@ -22,6 +22,16 @@ public class TrollCommand {
 
     /** @param a arguments after "troll" */
     public void handle(CommandSender s, String[] a) {
+        try {
+            handleUnsafe(s, a);
+        } catch (Throwable ex) {
+            m.plugin().getLogger().log(java.util.logging.Level.SEVERE, "Troll command error", ex);
+            send(s, "&cSomething went wrong: &f" + ex.getClass().getSimpleName()
+                    + (ex.getMessage() == null ? "" : ": " + ex.getMessage()) + " &7(full error in console)");
+        }
+    }
+
+    private void handleUnsafe(CommandSender s, String[] a) {
         if (!(s instanceof Player p)) {
             if (a.length > 0 && a[0].equalsIgnoreCase("reload")) {
                 m.reload();

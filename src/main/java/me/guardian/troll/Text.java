@@ -70,7 +70,14 @@ public final class Text {
             List<String> l = new ArrayList<>();
             if (lore != null) for (String s : lore) l.add(c(s));
             im.setLore(l);
-            im.addItemFlags(ItemFlag.values());
+            // Only the safe "hide" flags: hiding everything (incl. the whole tooltip) breaks some clients.
+            for (ItemFlag f : ItemFlag.values()) {
+                String n = f.name();
+                if (n.equals("HIDE_ATTRIBUTES") || n.equals("HIDE_ENCHANTS") || n.equals("HIDE_UNBREAKABLE")
+                        || n.equals("HIDE_ADDITIONAL_TOOLTIP")) {
+                    try { im.addItemFlags(f); } catch (Throwable ignored) { }
+                }
+            }
             if (glow) im.setEnchantmentGlintOverride(true);
             is.setItemMeta(im);
         }
