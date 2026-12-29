@@ -103,9 +103,8 @@ public class ActivityLog implements Listener {
         long sinceVel = now - d.lastVelocity;
         long sinceLand = now - d.lastLanding;
         long sinceTp = now - d.lastTeleport;
-        boolean movement = !(check.equals("reach") || check.equals("killaura") || check.equals("hitwall")
-                || check.equals("autoclicker") || check.startsWith("block") || check.equals("nuker")
-                || check.equals("fastplace") || check.equals("scaffold"));
+        boolean movement = java.util.Set.of("speed", "fly", "nofall", "jesus", "step", "phase", "timer", "noslow",
+                "sprint", "fastclimb", "reversestep", "elytrafly", "boatfly", "clicktp").contains(check);
 
         if (movement && (d.launched || sinceVel < 5000 || sinceLand < 2500)) {
             v = Verdict.KNOCKBACK;

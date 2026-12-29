@@ -106,7 +106,7 @@ public class WorldChecks implements Listener {
     }
 
     /** Block counts as visible if the centre or any corner can be reached by a ray from the eye. */
-    private boolean visible(World w, Location eye, Block b) {
+    static boolean visible(World w, Location eye, Block b) {
         Vector eyeV = eye.toVector();
         double[] o = {0.05, 0.5, 0.95};
         for (double ox : o) {

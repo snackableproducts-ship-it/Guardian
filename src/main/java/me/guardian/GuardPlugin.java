@@ -28,8 +28,9 @@ import java.util.UUID;
 public class GuardPlugin extends JavaPlugin implements Listener, CommandExecutor, TabCompleter {
 
     static final String[] CHECKS = {"speed", "fly", "nofall", "jesus", "step", "phase", "timer",
-            "reach", "killaura", "hitwall", "autoclicker", "blockreach", "blockwall", "nuker",
-            "fastplace", "scaffold"};
+            "reach", "killaura", "hitwall", "autoclicker", "blockreach", "blockwall", "nuker", "fastplace", "scaffold",
+            "autototem", "inventorymove", "airplace", "ghosthand", "autofish", "crystalaura", "criticals", "velocity",
+            "noslow", "sprint", "fastclimb", "reversestep", "elytrafly", "boatfly", "clicktp", "spam"};
 
     private final Map<UUID, PlayerData> data = new HashMap<>();
     private ViolationManager violations;
@@ -57,6 +58,7 @@ public class GuardPlugin extends JavaPlugin implements Listener, CommandExecutor
         getServer().getPluginManager().registerEvents(new MovementChecks(this), this);
         getServer().getPluginManager().registerEvents(new CombatChecks(this), this);
         getServer().getPluginManager().registerEvents(new WorldChecks(this), this);
+        getServer().getPluginManager().registerEvents(new AdvancedChecks(this), this);
 
         PluginCommand cmd = getCommand("guardian");
         if (cmd != null) {

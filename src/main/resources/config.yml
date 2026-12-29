@@ -47,6 +47,22 @@ reasons:
   nuker: "World Interaction Modification"
   fastplace: "World Interaction Modification"
   scaffold: "World Interaction Modification"
+  autototem: "Inventory Modification"
+  inventorymove: "Inventory Modification"
+  airplace: "World Interaction Modification"
+  ghosthand: "World Interaction Modification"
+  autofish: "Automation"
+  crystalaura: "Combat Modification"
+  criticals: "Combat Modification"
+  velocity: "Combat Modification"
+  noslow: "Movement Modification"
+  sprint: "Movement Modification"
+  fastclimb: "Movement Modification"
+  reversestep: "Movement Modification"
+  elytrafly: "Movement Modification"
+  boatfly: "Movement Modification"
+  clicktp: "Movement Modification"
+  spam: "Chat Spam"
 
 # Disconnect screens. Placeholders:
 #   %player% %reason% %check% %id% %staff% %date% %expires% %duration% %appeal% %server%
@@ -163,3 +179,20 @@ checks:
   nuker:       { enabled: true, max-vl: 10, max-per-second: 15, max-per-tick: 4 }   # disable if you use vein-miner / tree-chopper plugins
   fastplace:   { enabled: true, max-vl: 12, max-per-second: 16 }
   scaffold:    { enabled: true, max-vl: 15, buffer: 6, margin: 0.6 }
+  # --- hacked-client modules (v1.2)
+  autototem:     { enabled: true, max-vl: 10, min-reaction-ms: 90 }
+  inventorymove: { enabled: true, max-vl: 12 }                       # GUI move / auto armor while running
+  airplace:      { enabled: true, max-vl: 10 }
+  ghosthand:     { enabled: true, max-vl: 10, buffer: 3 }            # opening chests through walls
+  autofish:      { enabled: true, max-vl: 8, min-reaction-ms: 120 }
+  crystalaura:   { enabled: true, max-vl: 10, min-ms: 40 }
+  criticals:     { enabled: true, max-vl: 12 }
+  velocity:      { enabled: true, max-vl: 12, min-ratio: 0.35 }      # anti-knockback
+  noslow:        { enabled: true, max-vl: 12, max-speed: 0.14 }
+  sprint:        { enabled: true, max-vl: 12 }                       # omni-sprint / sprinting while starving
+  fastclimb:     { enabled: true, max-vl: 10, max-dy: 0.26 }
+  reversestep:   { enabled: true, max-vl: 10, max-drop: 0.9 }
+  elytrafly:     { enabled: true, max-vl: 12, max-energy-gain: 0.5 }
+  boatfly:       { enabled: true, max-vl: 10 }
+  clicktp:       { enabled: true, max-vl: 6, max-blocks: 10 }        # click-tp / blink
+  spam:          { enabled: true, max-vl: 15, max-per-4s: 6, action: none }
