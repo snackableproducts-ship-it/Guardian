@@ -37,7 +37,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  */
 public class ActivityLog implements Listener {
 
-    public enum Kind { MOVE, BLOCK, COMBAT, TELEPORT, LAUNCH, FLAG, SESSION }
+    public enum Kind { MOVE, BLOCK, COMBAT, TELEPORT, LAUNCH, FLAG, SESSION, DEBUG }
 
     /** Why a flag happened, judged from the situation at that moment. */
     public enum Verdict {

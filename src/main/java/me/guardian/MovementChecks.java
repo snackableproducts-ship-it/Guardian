@@ -70,6 +70,7 @@ public class MovementChecks implements Listener {
         long now = System.currentTimeMillis();
         resetState(d);
         if (now - d.lastSetback < 300) return; // our own setback, don't grant an exemption window
+        d.launched = false; // a teleport ends any launch; the teleport grace covers the landing
         d.lastTeleport = now;
         d.lastSafe = e.getTo() == null ? null : e.getTo().clone();
     }
@@ -91,6 +92,7 @@ public class MovementChecks implements Listener {
         d.lastVelocity = now;
         if (!d.launched) {
             d.lastLaunchStart = now;
+            d.lastLaunchY = p.getLocation().getY();
             plugin.activity().launch(p, "launched (knockback / explosion / wind charge / mace)");
         }
         d.launched = true;
@@ -204,6 +206,11 @@ public class MovementChecks implements Listener {
         if (now - d.lastGlide < plugin.cfg("exemptions.glide-grace-ms", 3000)) return true;
 
         // Launched (wind charge, explosion, mace, knockback): exempt until they actually land again
+        // A launch can't keep you rising for long: still going UP 2.5s after the last knockback means flying.
+        if (d.launched && now - d.lastVelocity > 2500 && p.getLocation().getY() > d.lastLaunchY + 0.5
+                && now - d.lastLaunchStart > 2500) {
+            d.launched = false;
+        }
         if (d.launched) {
             boolean landed = now - d.lastVelocity > 400
                     && (p.isOnGround() || Util.specialAt(p.getLocation())) && Util.nearGround(p.getLocation());

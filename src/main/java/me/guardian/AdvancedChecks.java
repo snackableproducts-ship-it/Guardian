@@ -49,7 +49,7 @@ public class AdvancedChecks implements Listener {
 
     /** Extra per-player state for these checks. */
     private static final class S {
-        long lastPop, lastBite, lastRocket, lastClimbFlag;
+        long lastPop, lastBite, lastRocket, lastClimbFlag, lastHurt;
         int fastReels, fastCrystals, totalCrystals, sprintBack, noSlow, climb, boatRise;
         double airPeak, airDrop, groundY = Double.NaN;
         boolean prevGround;
@@ -185,13 +185,8 @@ public class AdvancedChecks implements Listener {
             st.ghostBuffer = Math.max(0, st.ghostBuffer - 1);
             return;
         }
-        if (now - st.lastGhost > 20_000) st.ghostBuffer = 0;
         st.lastGhost = now;
-        st.ghostBuffer++;
-        if (st.ghostBuffer >= cfg("checks.ghosthand.buffer", 3)) {
-            st.ghostBuffer = 1;
-            if (V.flag(p, "ghosthand", 1.0, "opened " + b.getType().name().toLowerCase() + " through a wall")) e.setCancelled(true);
-        }
+        if (V.flag(p, "ghosthand", 1.0, "opened " + b.getType().name().toLowerCase() + " through a wall")) e.setCancelled(true);
     }
 
     // ================================================================== AutoFish
@@ -253,9 +248,16 @@ public class AdvancedChecks implements Listener {
     // ================================================================== Velocity (anti-knockback)
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onHurt(org.bukkit.event.entity.EntityDamageEvent e) {
+        if (e.getEntity() instanceof Player p) s(p).lastHurt = System.currentTimeMillis();
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onVelocity(PlayerVelocityEvent e) {
         Player p = e.getPlayer();
         if (!V.enabled("velocity") || skip(p)) return;
+        // only knockback from actually being hit (not pushes, plugin velocity, explosions far away...)
+        if (System.currentTimeMillis() - s(p).lastHurt > 250) return;
         Vector v = e.getVelocity();
         double h = Math.hypot(v.getX(), v.getZ());
         if (h < 0.3) return;
@@ -278,6 +280,7 @@ public class AdvancedChecks implements Listener {
             if (skip(p) || p.isInsideVehicle() || p.isFlying() || p.isGliding() || plugin.isLagging()) continue;
             Location l = p.getLocation();
             if (st.kbStart == null || l.getWorld() != st.kbStart.getWorld()) continue;
+            if (plugin.data(p).lastTeleport > st.kbTime) continue;
             if (l.getBlock().isLiquid() || l.getBlock().getType() == Material.COBWEB || Util.isBedrock(p, plugin.data(p))) continue;
             double moved = Math.hypot(l.getX() - st.kbStart.getX(), l.getZ() - st.kbStart.getZ());
             // blocked by a wall right next to them? then not moving is legit
@@ -393,7 +396,7 @@ public class AdvancedChecks implements Listener {
         } else st.climb = 0;
 
         // ---------- ReverseStep: snapping down the instant you walk off an edge
-        if (V.enabled("reversestep") && st.prevGround && !ground && dy < -cfg("checks.reversestep.max-drop", 0.9)
+        if (V.enabled("reversestep") && st.prevGround && dy < -cfg("checks.reversestep.max-drop", 0.9)
                 && !to.getBlock().isLiquid() && Util.effect(p, "levitation") == null) {
             V.flag(p, "reversestep", 1.0, "dropped " + Util.f(-dy) + " blocks in one tick");
         }

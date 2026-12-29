@@ -116,6 +116,9 @@ public class ViolationManager {
         d.confidence.put(check, conf);
         d.confidenceTime.put(check, nowMs);
         debug(p, check, info, conf, threshold);
+        if (cfg().getBoolean("logging.raw-flags", false)) {
+            plugin.activity().add(p, ActivityLog.Kind.DEBUG, "raw " + check + " (" + info + ") conf " + Util.f(conf) + "/" + Util.f(threshold));
+        }
         if (conf < threshold) return false;
 
         // ---- 2. Server-wide false-flag detection: if the same check fires on several different players

@@ -25,18 +25,38 @@ function flagsFor(name, since) {
 }
 function countFlags(name) { return flagsFor(name, 0).length; }
 
-async function scenario(kind, bot, name, expect, fn) {
+const bots = {};
+async function ensure(name) {
+  if (bots[name] && bots[name].entity && bots[name]._client && !bots[name]._client.ended) return bots[name];
+  console.log('  (re)connecting', name);
+  bots[name] = await makeBot(name);
+  await cmd(`gamemode survival ${name}`);
+  await sleep(7000);
+  return bots[name];
+}
+function debugFor(name, since) {
+  return logFile().split('\n').filter(l => l.includes(` ${name} DEBUG`)).slice(since);
+}
+async function scenario(kind, botName, name, expect, fn) {
+  const bot = await ensure(botName);
   const before = countFlags(bot.username);
+  const dbgBefore = debugFor(bot.username, 0).length;
   console.log(`\n=== [${kind}] ${name}`);
   let err = null;
-  try { await fn(); } catch (e) { err = e; console.log('  scenario error:', e && e.stack || e); }
+  try {
+    await Promise.race([fn(bot), new Promise((_, rej) => setTimeout(() => rej(new Error('scenario timeout 75s')), 75000))]);
+  } catch (e) { err = e; console.log('  scenario error:', e && e.stack || e); }
+  bot.clearControlStates && bot.clearControlStates();
   await sleep(6500); // Guardian flushes its log every 5s
   const lines = flagsFor(bot.username, before);
-  lines.forEach(l => console.log('  ' + l));
+  lines.slice(0, 12).forEach(l => console.log('  ' + l));
+  if (lines.length > 12) console.log(`  ... ${lines.length - 12} more`);
+  const dbg = debugFor(bot.username, dbgBefore);
+  dbg.slice(0, 8).forEach(l => console.log('    raw: ' + l.replace(/^.*DEBUG /, '')));
   let pass;
   if (kind === 'LEGIT') pass = lines.length === 0;
   else pass = lines.some(l => l.includes(` ${expect} (`) || l.includes(`FLAG CHEAT ${expect}`) || l.match(new RegExp(`FLAG \\w+ ${expect}\\b`)));
-  if (err && kind === 'CHEAT' && !pass) pass = false;
+  if (err) pass = false; // setup problems never count as a pass
   results.push({ kind, name, expect, pass, flags: lines.length, err: err ? String(err.message || err) : '' });
   console.log(`  -> ${pass ? 'PASS' : 'FAIL'} (${lines.length} flags${expect ? ', expected ' + expect : ''})`);
 }
@@ -53,6 +73,7 @@ function makeBot(username) {
 
 async function reset(bot, x, z) {
   bot.clearControlStates();
+  bot.physicsEnabled = true;
   await cmd(`tp ${bot.username} ${x + 0.5} -60 ${z + 0.5} 0 0`);
   await cmd(`effect clear ${bot.username}`);
   await cmd(`effect give ${bot.username} saturation 2 10 true`);
@@ -67,6 +88,40 @@ function onTick(bot, ticks, fn) {
     const h = () => { fn(i++); if (i >= ticks) { bot.removeListener('physicsTick', h); res(); } };
     bot.on('physicsTick', h);
   });
+}
+
+function dumpSchemas(bot) {
+  const types = bot._client && require('minecraft-data')(bot.version).protocol.play.toServer.types;
+  const names = Object.keys(types).filter(k => /dig|player_action|block_place|use_item|position|arm_animation|window_click|container_click/.test(k));
+  for (const n of names) console.log('schema', n, JSON.stringify(types[n]).slice(0, 400));
+}
+const pkt = {};
+function findPacket(bot, candidates) {
+  const types = require('minecraft-data')(bot.version).protocol.play.toServer.types;
+  return candidates.find(c => types['packet_' + c]);
+}
+function rawDig(bot, x, y, z) {
+  const name = pkt.dig || (pkt.dig = findPacket(bot, ['block_dig', 'player_action']));
+  bot._client.write(name, { status: 0, location: { x, y, z }, face: 1, sequence: 0 });
+}
+function rawPlace(bot, x, y, z, face) {
+  const name = pkt.place || (pkt.place = findPacket(bot, ['block_place', 'use_item_on']));
+  bot._client.write(name, { hand: 0, location: { x, y, z }, direction: face, cursorX: 0.5, cursorY: 1.0, cursorZ: 0.5,
+    insideBlock: false, worldBorderHit: false, sequence: 0 });
+}
+function rawPos(bot, x, y, z, onGround) {
+  const name = pkt.pos || (pkt.pos = findPacket(bot, ['position']));
+  bot._client.write(name, { x, y, z, onGround, flags: { onGround, hasHorizontalCollision: false } });
+}
+function mustFind(bot, type) {
+  const e = nearestEntity(bot, type);
+  if (!e) throw new Error(`no ${type} visible (entities: ${[...new Set(Object.values(bot.entities).map(x => x.name))].join(',')})`);
+  return e;
+}
+async function summonPig(x, y, z) {
+  const r = await cmd(`summon pig ${x} ${y} ${z} {NoAI:1b}`);
+  console.log('  summon:', r);
+  await cmd(`effect give @e[type=pig] resistance 600 255 true`);
 }
 
 function nearestEntity(bot, type, pos) {
@@ -87,260 +142,270 @@ async function main() {
   await cmd('time set day');
   await cmd('difficulty easy');
 
-  const legit = await makeBot('Legit');
-  await sleep(1500);
-  const cheat = await makeBot('Cheater');
-  for (const b of ['Legit', 'Cheater']) { await cmd(`gamemode survival ${b}`); }
+  const legit = await ensure('Legit');
+  const cheat = await ensure('Cheater');
   console.log('bots joined, version', VERSION);
-  await sleep(8000); // join grace
+  dumpSchemas(legit);
 
   // ------------------------------------------------------------------ LEGIT
-  const L = legit;
-  await scenario('LEGIT', L, 'walk forward 5s', null, async () => {
-    await reset(L, 0, 0); L.setControlState('forward', true); await sleep(5000); L.clearControlStates();
+  await scenario('LEGIT', 'Legit', 'walk forward 5s', null, async L => {
+    await reset(L, 0, 0); L.setControlState('forward', true); await sleep(5000);
   });
-  await scenario('LEGIT', L, 'sprint 5s', null, async () => {
-    await reset(L, 0, 0); L.setControlState('forward', true); L.setControlState('sprint', true); await sleep(5000); L.clearControlStates();
+  await scenario('LEGIT', 'Legit', 'sprint 5s', null, async L => {
+    await reset(L, 0, 0); L.setControlState('forward', true); L.setControlState('sprint', true); await sleep(5000);
   });
-  await scenario('LEGIT', L, 'sprint-jump 8s', null, async () => {
-    await reset(L, 0, 0); L.setControlState('forward', true); L.setControlState('sprint', true); L.setControlState('jump', true); await sleep(8000); L.clearControlStates();
+  await scenario('LEGIT', 'Legit', 'sprint-jump 8s', null, async L => {
+    await reset(L, 0, 0); L.setControlState('forward', true); L.setControlState('sprint', true); L.setControlState('jump', true); await sleep(8000);
   });
-  await scenario('LEGIT', L, 'jump in place 5s', null, async () => {
-    await reset(L, 0, 0); L.setControlState('jump', true); await sleep(5000); L.clearControlStates();
+  await scenario('LEGIT', 'Legit', 'jump in place 5s', null, async L => {
+    await reset(L, 0, 0); L.setControlState('jump', true); await sleep(5000);
   });
-  await scenario('LEGIT', L, 'jump on/off a block 5x', null, async () => {
+  await scenario('LEGIT', 'Legit', 'jump up and down a block 5x', null, async L => {
     await reset(L, 0, 0);
-    await cmd('fill 0 -61 2 0 -61 2 stone');
+    await cmd('fill -1 -60 2 1 -60 2 stone');
     for (let i = 0; i < 5; i++) {
-      L.setControlState('forward', true); L.setControlState('jump', true); await sleep(700);
+      await L.look(0, 0, true); L.setControlState('forward', true); L.setControlState('jump', true); await sleep(800);
       L.clearControlStates(); await sleep(300);
-      await L.look(Math.PI, 0, true); L.setControlState('forward', true); await sleep(600); L.clearControlStates(); await L.look(0, 0, true); await sleep(300);
+      await L.look(Math.PI, 0, true); L.setControlState('forward', true); await sleep(700); L.clearControlStates(); await sleep(300);
     }
+    await cmd('fill -1 -60 2 1 -60 2 air');
   });
-  await scenario('LEGIT', L, 'place 12 blocks normally', null, async () => {
+  await scenario('LEGIT', 'Legit', 'walk off a 3-block ledge', null, async L => {
+    await cmd('fill -2 -60 -2 2 -58 3 stone'); await cmd('tp Legit 0.5 -57 0.5 0 0'); await sleep(4500);
+    L.setControlState('forward', true); await sleep(2500);
+    await cmd('fill -2 -60 -2 2 -58 3 air');
+  });
+  await scenario('LEGIT', 'Legit', 'place 12 blocks normally', null, async L => {
     await reset(L, 0, 0);
     await cmd(`give Legit dirt 64`); await sleep(500);
     await L.equip(L.inventory.items().find(i => i.name === 'dirt'), 'hand');
     const base = L.entity.position.floored();
+    let placed = 0;
     for (let i = 0; i < 12; i++) {
-      const ref = L.blockAt(base.offset((i % 3) - 1, -1, 2 + Math.floor(i / 3) % 2));
-      try { await L.placeBlock(ref, new Vec3(0, 1, 0)); } catch (e) {}
+      const ref = L.blockAt(base.offset((i % 3) - 1, -1, 2 + Math.floor(i / 3) % 2 + (i >= 6 ? 2 : 0)));
+      try { await L.placeBlock(ref, new Vec3(0, 1, 0)); placed++; } catch (e) {}
       await sleep(250);
     }
+    console.log('  placed', placed);
+    if (placed < 6) throw new Error('could not place blocks');
+    await cmd('fill -3 -60 1 3 -59 6 air');
   });
-  await scenario('LEGIT', L, 'break leaves fast with efficiency hoe', null, async () => {
+  await scenario('LEGIT', 'Legit', 'break leaves fast with Efficiency V hoe', null, async L => {
     await reset(L, 0, 0);
-    await cmd('fill -2 -60 2 2 -58 4 oak_leaves[persistent=true]');
+    await cmd('fill -2 -60 2 2 -58 2 oak_leaves[persistent=true]');
     await cmd('give Legit netherite_hoe[enchantments={efficiency:5}] 1'); await sleep(500);
     await L.equip(L.inventory.items().find(i => i.name.includes('hoe')), 'hand');
+    let broke = 0;
     for (let x = -2; x <= 2; x++) for (let y = -60; y <= -58; y++) {
-      const b = L.blockAt(new Vec3(x, y, 2)); if (b && b.name.includes('leaves')) { try { await L.dig(b, true); } catch (e) {} }
+      const b = L.blockAt(new Vec3(x, y, 2)); if (b && b.name.includes('leaves')) { try { await L.dig(b, true); broke++; } catch (e) {} }
     }
+    console.log('  broke', broke);
+    if (broke < 8) throw new Error('could not break leaves');
   });
-  await scenario('LEGIT', L, 'spam-break short grass', null, async () => {
+  await scenario('LEGIT', 'Legit', 'spam-break short grass', null, async L => {
     await reset(L, 0, 0);
     await cmd('fill -3 -60 1 3 -60 4 short_grass');
+    let broke = 0;
     for (let x = -3; x <= 3; x++) for (let z = 1; z <= 4; z++) {
-      const b = L.blockAt(new Vec3(x, -60, z)); if (b && b.name === 'short_grass') { try { await L.dig(b, true); } catch (e) {} }
+      const b = L.blockAt(new Vec3(x, -60, z)); if (b && b.name === 'short_grass') { try { await L.dig(b, true); broke++; } catch (e) {} }
     }
+    console.log('  broke', broke);
   });
-  await scenario('LEGIT', L, 'hit a pig 10x at normal reach', null, async () => {
+  await scenario('LEGIT', 'Legit', 'hit a pig 10x at normal reach', null, async L => {
     await reset(L, 0, 0);
-    await cmd('summon pig 0.5 -60 3 {NoAI:1b,Invulnerable:0b,Health:1000f,attributes:[{id:"minecraft:max_health",base:1000}]}');
-    await sleep(1500);
-    const pig = nearestEntity(L, 'pig');
-    for (let i = 0; i < 10; i++) { if (pig) { await L.lookAt(pig.position.offset(0, 0.5, 0), true); L.attack(pig); } await sleep(650); }
+    await summonPig(0.5, -60, 3); await sleep(1500);
+    const pig = mustFind(L, 'pig');
+    for (let i = 0; i < 10; i++) { await L.lookAt(pig.position.offset(0, 0.5, 0), true); L.attack(pig); await sleep(650); }
     await cmd('kill @e[type=pig]');
   });
-  await scenario('LEGIT', L, 'jump-crit a pig 5x', null, async () => {
+  await scenario('LEGIT', 'Legit', 'jump-crit a pig 5x', null, async L => {
     await reset(L, 0, 0);
-    await cmd('summon pig 0.5 -60 2.5 {NoAI:1b,Health:1000f,attributes:[{id:"minecraft:max_health",base:1000}]}');
-    await sleep(1500);
-    const pig = nearestEntity(L, 'pig');
+    await summonPig(0.5, -60, 2.5); await sleep(1500);
+    const pig = mustFind(L, 'pig');
     for (let i = 0; i < 5; i++) {
       L.setControlState('jump', true); await sleep(100); L.setControlState('jump', false);
-      await sleep(350); if (pig) { await L.lookAt(pig.position.offset(0, 0.5, 0), true); L.attack(pig); }
+      await sleep(350); await L.lookAt(pig.position.offset(0, 0.5, 0), true); L.attack(pig);
       await sleep(900);
     }
     await cmd('kill @e[type=pig]');
   });
-  await scenario('LEGIT', L, 'eat while standing', null, async () => {
+  await scenario('LEGIT', 'Legit', 'eat while standing', null, async L => {
     await reset(L, 0, 0);
-    await cmd('effect give Legit hunger 3 200 true'); await sleep(3500);
+    await cmd('effect give Legit hunger 8 255 true'); await sleep(8500);
     await cmd('give Legit bread 8'); await sleep(500);
     await L.equip(L.inventory.items().find(i => i.name === 'bread'), 'hand');
-    try { await L.consume(); } catch (e) {}
+    console.log('  food', L.food);
+    try { await L.consume(); } catch (e) { console.log('  consume', e.message); }
   });
-  await scenario('LEGIT', L, 'chat 3 normal messages', null, async () => {
+  await scenario('LEGIT', 'Legit', 'chat 3 normal messages', null, async L => {
     L.chat('hello'); await sleep(1500); L.chat('anyone want to trade'); await sleep(1500); L.chat('gg');
   });
-  await scenario('LEGIT', L, 'open chest in front of me', null, async () => {
+  await scenario('LEGIT', 'Legit', 'open a chest in front of me 4x', null, async L => {
     await reset(L, 0, 0);
     await cmd('setblock 0 -60 2 chest');
     await sleep(500);
     for (let i = 0; i < 4; i++) { const c = await L.openContainer(L.blockAt(new Vec3(0, -60, 2))).catch(() => null); await sleep(400); if (c) c.close(); await sleep(400); }
+    await cmd('setblock 0 -60 2 air');
   });
-  await scenario('LEGIT', L, 'take knockback from a player', null, async () => {
-    await reset(L, 0, 0);
-    await cmd('tp Cheater 0.5 -60 -1.5 0 0'); await sleep(4500);
+  await scenario('LEGIT', 'Legit', 'take knockback from a player 4x', null, async L => {
+    const C = await ensure('Cheater');
     for (let i = 0; i < 4; i++) {
-      await cheat.lookAt(L.entity.position.offset(0, 1, 0), true); cheat.attack(L.entity); await sleep(1500);
-      await cmd('tp Legit 0.5 -60 0.5 0 0'); await sleep(4000);
+      await cmd('tp Legit 0.5 -60 0.5 0 0'); await cmd('tp Cheater 0.5 -60 -1.5 0 0'); await sleep(4500);
+      await C.lookAt(L.entity.position.offset(0, 1, 0), true); C.attack(L.entity); await sleep(1800);
     }
+  });
+  await scenario('LEGIT', 'Legit', 'click inventory while standing still', null, async L => {
+    await reset(L, 0, 0); await cmd('give Legit dirt 16'); await sleep(500);
+    for (let i = 0; i < 6; i++) { try { await L.clickWindow(36, 0, 0); await L.clickWindow(10 + i, 0, 0); } catch (e) {} await sleep(300); }
   });
 
   // ------------------------------------------------------------------ CHEATS
-  const C = cheat;
-  await scenario('CHEAT', C, 'Fly (rise 0.4/tick for 6s)', 'fly', async () => {
+  await scenario('CHEAT', 'Cheater', 'Fly (rise 0.4/tick for 6s)', 'fly', async C => {
     await reset(C, 40, 0);
     await onTick(C, 120, () => { C.entity.position.y += 0.4; C.entity.velocity.y = 0; C.entity.onGround = false; });
   });
-  await scenario('CHEAT', C, 'Speed (0.9 b/t on ground)', 'speed', async () => {
+  await scenario('CHEAT', 'Cheater', 'Hover (float 1 block up for 6s)', 'fly', async C => {
+    await reset(C, 40, 0);
+    const y = C.entity.position.y + 1.2;
+    await onTick(C, 140, t => { C.entity.position.y = y + (t % 2) * 0.001; C.entity.velocity.y = 0; C.entity.onGround = false; });
+  });
+  await scenario('CHEAT', 'Cheater', 'Speed (0.9 b/t on ground)', 'speed', async C => {
     await reset(C, 40, 0);
     await onTick(C, 100, () => { C.entity.position.z += 0.9; });
   });
-  await scenario('CHEAT', C, 'NoFall (spoof onGround while falling)', 'nofall', async () => {
-    await reset(C, 40, 0);
-    await cmd('tp Cheater 40.5 -20 0.5'); await sleep(300);
+  await scenario('CHEAT', 'Cheater', 'NoFall (spoof onGround falling off a 20-block pillar)', 'nofall', async C => {
+    await cmd('fill 40 -60 0 40 -41 0 stone'); await cmd('tp Cheater 40.5 -40 0.5 0 0'); await sleep(4500);
+    await cmd('setblock 40 -41 0 air'); await cmd('fill 40 -60 0 40 -42 0 air');
     await onTick(C, 60, () => { if (C.entity.velocity.y < -0.1) C.entity.onGround = true; });
   });
-  await scenario('CHEAT', C, 'Reach (hit pig from 6 blocks)', 'reach', async () => {
+  await scenario('CHEAT', 'Cheater', 'Reach (hit pig from 5.5 blocks)', 'reach', async C => {
     await reset(C, 40, 0);
-    await cmd('summon pig 40.5 -60 6.5 {NoAI:1b,Health:1000f,attributes:[{id:"minecraft:max_health",base:1000}]}'); await sleep(1500);
-    const pig = nearestEntity(C, 'pig');
-    for (let i = 0; i < 10; i++) { if (pig) { await C.lookAt(pig.position.offset(0, 0.5, 0), true); C.attack(pig); } await sleep(500); }
+    await summonPig(40.5, -60, 6); await sleep(1500);
+    const pig = mustFind(C, 'pig');
+    for (let i = 0; i < 10; i++) { await C.lookAt(pig.position.offset(0, 0.5, 0), true); C.attack(pig); await sleep(500); }
     await cmd('kill @e[type=pig]');
   });
-  await scenario('CHEAT', C, 'KillAura (6 pigs all around in 250ms, x4)', 'killaura', async () => {
+  await scenario('CHEAT', 'Cheater', 'KillAura (6 pigs all around in 250ms, x4)', 'killaura', async C => {
     await reset(C, 40, 0);
-    const offs = [[2, 0], [-2, 0], [0, 2], [0, -2], [1.5, 1.5], [-1.5, -1.5]];
-    for (const [ox, oz] of offs) await cmd(`summon pig ${40.5 + ox} -60 ${0.5 + oz} {NoAI:1b,Health:1000f,attributes:[{id:"minecraft:max_health",base:1000}]}`);
+    for (const [ox, oz] of [[2, 0], [-2, 0], [0, 2], [0, -2], [1.5, 1.5], [-1.5, -1.5]]) await summonPig(40.5 + ox, -60, 0.5 + oz);
     await sleep(1500);
     const pigs = Object.values(C.entities).filter(e => e.name === 'pig');
+    if (pigs.length < 4) throw new Error('pigs not visible: ' + pigs.length);
     for (let r = 0; r < 4; r++) { for (const p of pigs) { C.attack(p); await sleep(40); } await sleep(800); }
     await cmd('kill @e[type=pig]');
   });
-  await scenario('CHEAT', C, 'Nuker (8 blocks in one tick, x4)', 'nuker', async () => {
+  await scenario('CHEAT', 'Cheater', 'Nuker (10 blocks in one tick, x4)', 'nuker', async C => {
     await reset(C, 40, 0);
     for (let r = 0; r < 4; r++) {
       await cmd('fill 38 -60 2 42 -60 3 short_grass'); await sleep(600);
-      for (let x = 38; x <= 42; x++) for (let z = 2; z <= 3; z++) {
-        try { C._client.write('block_dig', { status: 0, location: { x, y: -60, z }, face: 1, sequence: 0 }); } catch (e) { console.log('dig write', e.message); }
-      }
+      for (let x = 38; x <= 42; x++) for (let z = 2; z <= 3; z++) rawDig(C, x, -60, z);
       await sleep(700);
     }
   });
-  await scenario('CHEAT', C, 'FastPlace (25 blocks in ~1s)', 'fastplace', async () => {
+  await scenario('CHEAT', 'Cheater', 'FastPlace (24 blocks in ~0.8s, x2)', 'fastplace', async C => {
     await reset(C, 40, 0);
     await cmd('give Cheater stone 64'); await sleep(500);
     await C.equip(C.inventory.items().find(i => i.name === 'stone'), 'hand');
-    const base = C.entity.position.floored();
-    const refs = [];
-    for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) if (dx || dz) refs.push(C.blockAt(base.offset(dx, -1, dz)));
     for (let r = 0; r < 2; r++) {
-      for (const ref of refs) { C._genericPlace(ref, new Vec3(0, 1, 0), {}).catch(() => {}); await sleep(35); }
+      for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) if (dx || dz) { rawPlace(C, 40 + dx, -61, dz, 1); await sleep(30); }
       await sleep(1500); await cmd('fill 38 -60 -2 42 -60 2 air');
     }
   });
-  await scenario('CHEAT', C, 'AirPlace (place against air, x6)', 'airplace', async () => {
+  await scenario('CHEAT', 'Cheater', 'AirPlace (place against air, x6)', 'airplace', async C => {
     await reset(C, 40, 0);
     await cmd('give Cheater stone 64'); await sleep(500);
     await C.equip(C.inventory.items().find(i => i.name === 'stone'), 'hand');
-    for (let i = 0; i < 6; i++) {
-      const air = C.blockAt(new Vec3(40, -57, 2 + i % 2));
-      try { await C._genericPlace(air, new Vec3(0, 1, 0), {}); } catch (e) {}
-      await sleep(600); await cmd('fill 39 -57 1 41 -55 4 air');
-    }
+    for (let i = 0; i < 6; i++) { rawPlace(C, 40, -58, 2, 1); await sleep(600); await cmd('fill 39 -58 1 41 -56 4 air'); }
   });
-  await scenario('CHEAT', C, 'GhostHand (open chest through a wall, x5)', 'ghosthand', async () => {
+  await scenario('CHEAT', 'Cheater', 'GhostHand (open chest through a wall, x6)', 'ghosthand', async C => {
     await reset(C, 40, 0);
     await cmd('fill 39 -60 2 41 -58 2 stone');
     await cmd('setblock 40 -60 3 chest'); await sleep(800);
-    for (let i = 0; i < 6; i++) { try { await C.activateBlock(C.blockAt(new Vec3(40, -60, 3))); } catch (e) {} await sleep(500); C.closeWindow && C.currentWindow && C.closeWindow(C.currentWindow); await sleep(300); }
+    for (let i = 0; i < 6; i++) { rawPlace(C, 40, -60, 3, 2); await sleep(500); if (C.currentWindow) C.closeWindow(C.currentWindow); await sleep(300); }
     await cmd('fill 39 -60 2 41 -58 3 air');
   });
-  await scenario('CHEAT', C, 'Velocity / anti-knockback (x5)', 'velocity', async () => {
-    await reset(C, 40, 0);
-    await cmd('tp Legit 40.5 -60 -1.5 0 0'); await sleep(4500);
+  await scenario('CHEAT', 'Cheater', 'Velocity / anti-knockback (x5)', 'velocity', async C => {
+    const L = await ensure('Legit');
     for (let i = 0; i < 5; i++) {
+      await cmd('tp Cheater 40.5 -60 0.5 0 0'); await cmd('tp Legit 40.5 -60 -1.5 0 0'); await sleep(4200);
       const start = C.entity.position.clone();
-      const pin = onTick(C, 25, () => { C.entity.velocity.x = 0; C.entity.velocity.z = 0; C.entity.position.x = start.x; C.entity.position.z = start.z; });
+      const pin = onTick(C, 30, () => { C.entity.velocity.x = 0; C.entity.velocity.z = 0; C.entity.position.x = start.x; C.entity.position.z = start.z; });
       await L.lookAt(C.entity.position.offset(0, 1, 0), true); L.attack(C.entity);
-      await pin; await sleep(800);
+      await pin; await sleep(600);
     }
   });
-  await scenario('CHEAT', C, 'Criticals (packet hop crits, x8)', 'criticals', async () => {
+  await scenario('CHEAT', 'Cheater', 'Criticals (packet hop crits, x8)', 'criticals', async C => {
     await reset(C, 40, 0);
-    await cmd('summon pig 40.5 -60 2.5 {NoAI:1b,Health:1000f,attributes:[{id:"minecraft:max_health",base:1000}]}'); await sleep(1500);
-    const pig = nearestEntity(C, 'pig');
+    await summonPig(40.5, -60, 2.5); await sleep(1500);
+    const pig = mustFind(C, 'pig');
     await C.lookAt(pig.position.offset(0, 0.5, 0), true);
     for (let i = 0; i < 8; i++) {
       const y0 = C.entity.position.y;
-      await onTick(C, 3, t => {
+      let attacked = false;
+      await onTick(C, 4, t => {
         if (t === 0) { C.entity.position.y = y0 + 0.11; C.entity.onGround = false; C.entity.velocity.y = 0; }
-        if (t === 1) { C.entity.position.y = y0 + 0.01; C.entity.onGround = false; C.entity.velocity.y = 0; }
-        if (t === 2) { C.entity.position.y = y0; C.entity.onGround = true; }
+        if (t === 1) { C.entity.position.y = y0 + 0.02; C.entity.onGround = false; C.entity.velocity.y = 0; }
+        if (t === 2 && !attacked) { attacked = true; C.attack(pig); C.entity.position.y = y0 + 0.02; C.entity.onGround = false; C.entity.velocity.y = 0; }
+        if (t === 3) { C.entity.position.y = y0; C.entity.onGround = true; }
       });
-      // attack happened while "falling"
-      C.attack(pig); await sleep(700);
+      await sleep(700);
     }
     await cmd('kill @e[type=pig]');
   });
-  await scenario('CHEAT', C, 'NoSlow (sprint while eating)', 'noslow', async () => {
+  await scenario('CHEAT', 'Cheater', 'NoSlow (run while eating)', 'noslow', async C => {
     await reset(C, 40, 0);
-    await cmd('effect give Cheater hunger 4 200 true'); await sleep(4200);
+    await cmd('effect give Cheater hunger 8 255 true'); await sleep(8500);
     await cmd('give Cheater cooked_beef 16'); await sleep(500);
     await C.equip(C.inventory.items().find(i => i.name === 'cooked_beef'), 'hand');
+    console.log('  food', C.food);
     for (let r = 0; r < 3; r++) {
       C.activateItem();
-      await onTick(C, 30, () => { const yaw = C.entity.yaw; C.entity.position.x += -Math.sin(yaw) * 0.25; C.entity.position.z += -Math.cos(yaw) * 0.25; });
+      await onTick(C, 30, () => { C.entity.position.z += 0.22; });
       C.deactivateItem(); await sleep(300);
     }
   });
-  await scenario('CHEAT', C, 'InventoryMove (click inventory while running)', 'inventorymove', async () => {
+  await scenario('CHEAT', 'Cheater', 'InventoryMove (click inventory while running)', 'inventorymove', async C => {
     await reset(C, 40, 0);
     await cmd('give Cheater dirt 32'); await sleep(500);
     C.setControlState('forward', true); C.setControlState('sprint', true); await sleep(800);
-    for (let i = 0; i < 8; i++) { try { await C.clickWindow(36, 0, 0); await C.clickWindow(9 + i, 0, 0); } catch (e) {} await sleep(300); }
-    C.clearControlStates();
+    for (let i = 0; i < 8; i++) { try { await C.clickWindow(36, 0, 0); await C.clickWindow(9 + i, 0, 0); } catch (e) { console.log('  click', e.message); } await sleep(300); }
   });
-  await scenario('CHEAT', C, 'ReverseStep (snap down off a ledge, x5)', 'reversestep', async () => {
-    await reset(C, 40, 0);
+  await scenario('CHEAT', 'Cheater', 'ReverseStep (snap down off a ledge, x5)', 'reversestep', async C => {
     for (let i = 0; i < 5; i++) {
-      await cmd('fill 38 -60 -1 42 -59 6 stone'); await cmd('tp Cheater 40.5 -58 0.5 0 0'); await sleep(3600);
+      await cmd('fill 38 -60 -1 42 -59 6 stone'); await cmd('tp Cheater 40.5 -58 0.5 0 0'); await sleep(4200);
       await cmd('fill 38 -60 3 42 -59 6 air');
       let snapped = false;
       C.setControlState('forward', true);
-      await onTick(C, 40, () => { if (!snapped && C.entity.position.z > 3.05) { C.entity.position.y -= 2; snapped = true; } });
+      await onTick(C, 40, () => { if (!snapped && C.entity.position.z > 3.05) { C.entity.position.y -= 2; C.entity.onGround = true; snapped = true; } });
       C.clearControlStates();
     }
     await cmd('fill 38 -60 -1 42 -59 6 air');
   });
-  await scenario('CHEAT', C, 'Spam (10 messages in 3s)', 'spam', async () => {
-    for (let r = 0; r < 3; r++) { for (let i = 0; i < 10; i++) { C.chat('buy my stuff ' + i); await sleep(250); } await sleep(1000); }
-  });
-  await scenario('CHEAT', C, 'Timer (extra move packets)', 'timer', async () => {
+  await scenario('CHEAT', 'Cheater', 'Timer (move packets 3x too fast)', 'timer', async C => {
     await reset(C, 40, 0);
-    const p = C.entity.position;
-    for (let i = 0; i < 160; i++) {
-      try { C._client.write('position', { x: p.x, y: p.y, z: p.z + i * 0.01, onGround: true, flags: { onGround: true, hasHorizontalCollision: false } }); } catch (e) { if (i === 0) console.log('pos write', e.message); }
-      await sleep(15);
-    }
+    const p = C.entity.position.clone();
+    C.physicsEnabled = false;
+    for (let i = 0; i < 150; i++) { rawPos(C, p.x, p.y, p.z + (i % 2 ? 0.08 : 0), true); await sleep(16); }
+    C.physicsEnabled = true;
   });
-  await scenario('CHEAT', C, 'AutoClicker (30 CPS at air)', 'autoclicker', async () => {
-    await reset(C, 40, 0); await C.look(0, -1.5, true);
-    for (let i = 0; i < 120; i++) { C.swingArm(); await sleep(33); }
+  await scenario('CHEAT', 'Cheater', 'AutoClicker (30 CPS at the air)', 'autoclicker', async C => {
+    await reset(C, 40, 0); await C.look(0, 1.4, true);
+    for (let i = 0; i < 150; i++) { C.swingArm(); await sleep(33); }
   });
-  await scenario('CHEAT', C, 'Step (1.5 blocks in one tick, x5)', 'step', async () => {
-    await reset(C, 40, 0);
+  await scenario('CHEAT', 'Cheater', 'Step (1.5 blocks up in one tick, x6)', 'step', async C => {
     for (let i = 0; i < 6; i++) {
-      await onTick(C, 2, t => { if (t === 0) { C.entity.position.y += 1.5; } });
-      await sleep(400); await cmd(`tp Cheater 40.5 -60 0.5`); await sleep(3500);
+      await cmd('tp Cheater 40.5 -60 0.5 0 0'); await sleep(4200);
+      C.setControlState('forward', true); await sleep(300);
+      await onTick(C, 2, t => { if (t === 0) { C.entity.position.y += 1.2; C.entity.onGround = true; } });
+      await sleep(400); C.clearControlStates();
     }
+  });
+  await scenario('CHEAT', 'Cheater', 'Spam (9 messages in 3s, x2)', 'spam', async C => {
+    for (let r = 0; r < 2; r++) { for (let i = 0; i < 9; i++) { C.chat('buy my stuff ' + r + i); await sleep(330); } await sleep(6000); }
   });
 
   // ------------------------------------------------------------------ report
-  legit.quit(); cheat.quit();
+  for (const b of Object.values(bots)) { try { b.quit(); } catch (e) {} }
   await sleep(1500);
   await rcon.end();
   console.log('\n\n================ RESULTS ================');

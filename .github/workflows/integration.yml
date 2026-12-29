@@ -49,7 +49,13 @@ jobs:
           PROPS
           sed -i 's/^ *//' srv/server.properties
           # test config: same as shipped, but never kick/ban the bots
-          sed 's/^  action: kick/  action: none/' src/main/resources/config.yml > srv/plugins/Guardian/config.yml
+          sed -e 's/^  action: kick/  action: none/' -e 's/^  enabled: true\n  to-file/&/' src/main/resources/config.yml > srv/plugins/Guardian/config.yml
+          printf '\n' >> srv/plugins/Guardian/config.yml
+          python3 - <<'PY'
+          p='srv/plugins/Guardian/config.yml'; s=open(p).read()
+          s=s.replace('raw-flags: false', 'raw-flags: true')
+          open(p,'w').write(s)
+          PY
           grep -n "^  action:" srv/plugins/Guardian/config.yml
           echo "BOT_VERSION=$(node -e "const m=require('./test/node_modules/mineflayer');console.log(m.testedVersions[m.testedVersions.length-1])")" >> $GITHUB_ENV
       - name: Start server

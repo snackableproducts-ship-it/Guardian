@@ -24,7 +24,7 @@ public class PlayerData {
     // knockback / launch tracking (wind charges, explosions, mace, spear lunge, elytra, riptide)
     public boolean launched;
     public long lastLanding, lastGlide, lastLaunchStart;
-    public double lastGroundY = Double.NaN;
+    public double lastGroundY = Double.NaN, lastLaunchY;
     public Boolean bedrock; // cached floodgate lookup
 
     // movement

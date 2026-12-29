@@ -286,6 +286,7 @@ public class GuardPlugin extends JavaPlugin implements Listener, CommandExecutor
                         case LAUNCH -> "&bLAUNCH";
                         case SESSION -> "&aSESSION";
                         case MOVE -> "&8MOVE";
+                        case DEBUG -> "&8DEBUG";
                     };
                     s.sendMessage(color(c + "&8" + ActivityLog.time(e.time()) + " " + kind + " &7" + e.text()));
                 }

@@ -136,6 +136,7 @@ logging:
   soften-explained-flags: true
   explained-flag-weight: 0.25 # LAG/BUG and KNOCKBACK flags only add 25% violation level
   verdict-cheat-flags: 8      # cheat-like flags needed for "LIKELY HACKING"
+  raw-flags: false            # also log every raw check failure (DEBUG lines), for tuning
 
 lag:
   min-tps: 17.0           # movement checks pause while TPS is below this (Aternos lags!)
