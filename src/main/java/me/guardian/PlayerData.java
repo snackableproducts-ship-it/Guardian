@@ -46,7 +46,8 @@ public class PlayerData {
     public final ArrayDeque<Long> breaks = new ArrayDeque<>();
     public final ArrayDeque<Long> places = new ArrayDeque<>();
     public double scaffoldBuffer, blockwallBuffer, reachBuffer;
-    public long lastBlockwall;
+    public long lastBlockwall, lastBreakTick;
+    public int sameTickBreaks;
 
     public PlayerData(UUID uuid) {
         this.uuid = uuid;

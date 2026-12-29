@@ -48,15 +48,28 @@ public class WorldChecks implements Listener {
         Location eye = p.getEyeLocation();
         Vector eyeV = eye.toVector();
 
-        boolean instant = b.getType().getHardness() <= 0.05f; // grass, flowers, crops, torches...
+        // "Instant" = this player breaks it in one tick with the tool in hand (leaves with a hoe, stone with
+        // Efficiency V + Haste II, grass, flowers...). Holding click on those legitimately breaks up to ~20/s.
+        boolean instant = b.getType().getHardness() <= 0.05f || instantFor(p, b);
         boolean bedrock = Util.isBedrock(p, d);
 
-        // Nuker (too many blocks per second). Instant-break blocks are ignored.
-        if (V.enabled("nuker") && !instant) {
-            int n = countRecent(d.breaks, now);
-            int max = (int) plugin.cfg("checks.nuker.max-per-second", 15);
-            if (n > max) {
-                if (V.flag(p, "nuker", 1.0, n + " blocks/s")) { e.setCancelled(true); return; }
+        // Nuker. Two signals, both ignore lag:
+        //  1. too many NON-instant blocks per second (instant ones are normal when holding click)
+        //  2. several blocks broken in the same tick (real nukers break many at once; players can't)
+        if (V.enabled("nuker") && !plugin.isLagging()) {
+            if (!instant) {
+                int n = countRecent(d.breaks, now);
+                int max = (int) plugin.cfg("checks.nuker.max-per-second", 15);
+                if (n > max) {
+                    if (V.flag(p, "nuker", 1.0, n + " hard blocks/s")) { e.setCancelled(true); return; }
+                }
+            }
+            if (now - d.lastBreakTick < 45) d.sameTickBreaks++;
+            else d.sameTickBreaks = 1;
+            d.lastBreakTick = now;
+            int perTick = (int) plugin.cfg("checks.nuker.max-per-tick", 4) + Math.min(3, p.getPing() / 150);
+            if (d.sameTickBreaks > perTick) {
+                if (V.flag(p, "nuker", 1.0, d.sameTickBreaks + " blocks in one tick")) { e.setCancelled(true); return; }
             }
         }
 
@@ -81,6 +94,14 @@ public class WorldChecks implements Listener {
                 d.blockwallBuffer = 2;
                 if (V.flag(p, "blockwall", 1.0, "broke hidden " + b.getType().name().toLowerCase())) e.setCancelled(true);
             }
+        }
+    }
+
+    private static boolean instantFor(Player p, Block b) {
+        try {
+            return b.getBreakSpeed(p) >= 1.0f;
+        } catch (Throwable t) {
+            return false;
         }
     }
 

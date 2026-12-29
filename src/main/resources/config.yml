@@ -160,6 +160,6 @@ checks:
   autoclicker: { enabled: true, max-vl: 15, max-cps: 25, min-std-ms: 5 }
   blockreach:  { enabled: true, max-vl: 12, leeway: 1.5 }
   blockwall:   { enabled: true, max-vl: 12, buffer: 4 }
-  nuker:       { enabled: true, max-vl: 10, max-per-second: 15 }   # disable if you use vein-miner / tree-chopper plugins
+  nuker:       { enabled: true, max-vl: 10, max-per-second: 15, max-per-tick: 4 }   # disable if you use vein-miner / tree-chopper plugins
   fastplace:   { enabled: true, max-vl: 12, max-per-second: 16 }
   scaffold:    { enabled: true, max-vl: 15, buffer: 6, margin: 0.6 }
