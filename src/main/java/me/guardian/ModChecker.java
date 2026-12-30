@@ -96,7 +96,8 @@ public class ModChecker implements Listener {
         Set<String> unknownNs = new TreeSet<>();
         for (String ch : channels) {
             String ns = ch.contains(":") ? ch.substring(0, ch.indexOf(':')).toLowerCase(Locale.ROOT) : ch.toLowerCase(Locale.ROOT);
-            if (ns.equals("minecraft") || ns.equals("bungeecord") || ns.equals("velocity") || ns.equals("paper")) continue;
+            if (ns.equals("minecraft") || ns.equals("bungeecord") || ns.equals("velocity") || ns.equals("paper")
+                    || ns.equals("vv") || ns.equals("viaversion") || ns.equals("c")) continue; // server-side / common channels
             String found = null;
             for (Map.Entry<String, String> k : KNOWN.entrySet()) {
                 boolean cheat = k.getValue().startsWith("!");
