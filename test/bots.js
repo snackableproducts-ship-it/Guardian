@@ -363,15 +363,13 @@ async function main() {
     for (let i = 0; i < 6; i++) { rawPlace(C, 40, -60, 3, 2); await sleep(500); if (C.currentWindow) C.closeWindow(C.currentWindow); await sleep(300); }
     await cmd('fill 39 -60 2 41 -58 3 air');
   });
-  await scenario('CHEAT', 'Cheater', 'Velocity / anti-knockback (x5)', 'velocity', async C => {
+  await scenario('CHEAT', 'Cheater', 'Velocity / anti-knockback (hit every 1.2s, x6)', 'velocity', async C => {
     const L = await ensure('Legit');
-    for (let i = 0; i < 5; i++) {
-      await cmd('tp Cheater 40.5 -60 0.5 0 0'); await cmd('tp Legit 40.5 -60 -1.5 0 0'); await sleep(4200);
-      const start = C.entity.position.clone();
-      const pin = onTick(C, 30, () => { C.entity.velocity.x = 0; C.entity.velocity.z = 0; C.entity.position.x = start.x; C.entity.position.z = start.z; });
-      await L.lookAt(C.entity.position.offset(0, 1, 0), true); L.attack(C.entity);
-      await pin; await sleep(600);
-    }
+    await cmd('tp Cheater 40.5 -60 0.5 0 0'); await cmd('tp Legit 40.5 -60 -1.5 0 0'); await sleep(4200);
+    const start = C.entity.position.clone();
+    const pin = onTick(C, 170, () => { C.entity.velocity.x = 0; C.entity.velocity.z = 0; C.entity.position.x = start.x; C.entity.position.z = start.z; });
+    for (let i = 0; i < 6; i++) { await L.lookAt(C.entity.position.offset(0, 1, 0), true); L.attack(C.entity); await sleep(1250); }
+    await pin;
   });
   await scenario('CHEAT', 'Cheater', 'Criticals (packet hop crits, x8)', 'criticals', async C => {
     await reset(C, 40, 0);
@@ -414,7 +412,7 @@ async function main() {
       await cmd('fill 38 -60 3 42 -59 6 air');
       let snapped = false;
       C.setControlState('forward', true);
-      await onTick(C, 40, () => { if (!snapped && C.entity.position.z > 3.05) { C.entity.position.y -= 2; C.entity.onGround = true; snapped = true; } });
+      await onTick(C, 40, () => { if (!snapped && C.entity.position.z > 3.33) { C.entity.position.y -= 2; C.entity.onGround = true; snapped = true; } });
       C.clearControlStates();
     }
     await cmd('fill 38 -60 -1 42 -59 6 air');

@@ -112,7 +112,8 @@ public class ViolationManager {
         Long lastT = d.confidenceTime.get(check);
         double conf = d.confidence.getOrDefault(check, 0.0);
         if (lastT != null) conf *= Math.pow(0.5, (nowMs - lastT) / halfLife);
-        conf += 1.0;
+        // strong, rare signals (e.g. zero knockback, instant step) count more per event
+        conf += cfg().getDouble("checks." + check + ".confidence-weight", 1.0);
         d.confidence.put(check, conf);
         d.confidenceTime.put(check, nowMs);
         debug(p, check, info, conf, threshold);
