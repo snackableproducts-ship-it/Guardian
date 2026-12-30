@@ -192,7 +192,7 @@ checks:
   noslow:        { enabled: true, max-vl: 12, max-speed: 0.14 }
   sprint:        { enabled: true, max-vl: 12 }                       # omni-sprint / sprinting while starving
   fastclimb:     { enabled: true, max-vl: 10, max-dy: 0.26 }
-  reversestep:   { enabled: true, max-vl: 10, max-drop: 0.9, confidence-weight: 1.5 }
+  reversestep:   { enabled: true, max-vl: 10, max-drop: 0.9, confidence-weight: 2.0 }
   elytrafly:     { enabled: true, max-vl: 12, max-energy-gain: 0.5 }
   boatfly:       { enabled: true, max-vl: 10 }
   clicktp:       { enabled: true, max-vl: 6, max-blocks: 10 }        # click-tp / blink
