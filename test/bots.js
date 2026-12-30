@@ -237,15 +237,15 @@ async function main() {
   await scenario('LEGIT', 'Legit', 'climb a ladder', null, async L => {
     await reset(L, 0, 0);
     await cmd('fill -1 -60 2 1 -52 2 stone'); await cmd('fill 0 -60 1 0 -53 1 ladder[facing=north]');
-    await cmd('tp Legit ~ ~ ~ 0 0'); await sleep(300); L.setControlState('forward', true); L.setControlState('jump', true); await sleep(4000);
+    await cmd('execute as Legit at @s run tp @s ~ ~ ~ 0 0'); await sleep(300); L.setControlState('forward', true); L.setControlState('jump', true); await sleep(4000);
     L.clearControlStates(); await sleep(1000);
     await cmd('fill -1 -60 1 1 -52 2 air');
   });
   await scenario('LEGIT', 'Legit', 'walk up and down stairs', null, async L => {
     await reset(L, 0, 0);
     await cmd('setblock 0 -60 2 oak_stairs[facing=south]'); await cmd('setblock 0 -59 3 oak_stairs[facing=south]'); await cmd('fill 0 -60 3 0 -60 6 stone'); await cmd('fill 0 -59 4 0 -59 6 stone');
-    await cmd('tp Legit ~ ~ ~ 0 0'); await sleep(300); L.setControlState('forward', true); await sleep(2500); L.clearControlStates();
-    await cmd('tp Legit ~ ~ ~ 180 0'); await sleep(300); L.setControlState('forward', true); await sleep(2500); L.clearControlStates();
+    await cmd('execute as Legit at @s run tp @s ~ ~ ~ 0 0'); await sleep(300); L.setControlState('forward', true); await sleep(2500); L.clearControlStates();
+    await cmd('execute as Legit at @s run tp @s ~ ~ ~ 180 0'); await sleep(300); L.setControlState('forward', true); await sleep(2500); L.clearControlStates();
     await cmd('fill -1 -60 2 1 -58 7 air');
   });
   await scenario('LEGIT', 'Legit', 'hit a pig 10x at normal reach', null, async L => {
