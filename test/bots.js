@@ -106,12 +106,31 @@ function rawDig(bot, x, y, z) {
 }
 function rawPlace(bot, x, y, z, face) {
   const name = pkt.place || (pkt.place = findPacket(bot, ['block_place', 'use_item_on']));
-  bot._client.write(name, { hand: 0, location: { x, y, z }, direction: face, cursorX: 0.5, cursorY: 1.0, cursorZ: 0.5,
+  bot._client.write(name, { hand: 'main_hand', location: { x, y, z }, direction: face, cursorX: 0.5, cursorY: 1.0, cursorZ: 0.5,
     insideBlock: false, worldBorderHit: false, sequence: 0 });
 }
 function rawPos(bot, x, y, z, onGround) {
   const name = pkt.pos || (pkt.pos = findPacket(bot, ['position']));
   bot._client.write(name, { x, y, z, onGround, flags: { onGround, hasHorizontalCollision: false } });
+}
+// legit digging done by hand: start, wait the real break time, finish
+async function legitDig(bot, b) {
+  await bot.lookAt(b.position.offset(0.5, 0.5, 0.5), true);
+  const name = pkt.dig || (pkt.dig = findPacket(bot, ['block_dig', 'player_action']));
+  const t = Math.max(0, bot.digTime(b));
+  bot._client.write(name, { status: 0, location: b.position, face: 1, sequence: 0 });
+  bot.swingArm();
+  if (t > 0) { await sleep(t + 60); bot._client.write(name, { status: 2, location: b.position, face: 1, sequence: 0 }); }
+  await sleep(60);
+}
+async function waitItem(bot, name) {
+  for (let i = 0; i < 30; i++) { const it = bot.inventory.items().find(x => x.name === name || x.name.includes(name)); if (it) return it; await sleep(100); }
+  throw new Error('item never arrived: ' + name);
+}
+function within(bot, ent, max) {
+  const d = bot.entity.position.offset(0, 1.62, 0).distanceTo(ent.position.offset(0, 0.45, 0));
+  console.log('  distance to target', d.toFixed(2));
+  if (d > max) throw new Error(`bot not where expected (distance ${d.toFixed(2)})`);
 }
 function mustFind(bot, type) {
   const e = nearestEntity(bot, type);
@@ -119,9 +138,8 @@ function mustFind(bot, type) {
   return e;
 }
 async function summonPig(x, y, z) {
-  const r = await cmd(`summon pig ${x} ${y} ${z} {NoAI:1b}`);
+  const r = await cmd(`summon pig ${x} ${y} ${z} {NoAI:1b,Health:1000f,attributes:[{id:"minecraft:max_health",base:1000.0d}]}`);
   console.log('  summon:', r);
-  await cmd(`effect give @e[type=pig] resistance 600 255 true`);
 }
 
 function nearestEntity(bot, type, pos) {
@@ -136,11 +154,14 @@ function nearestEntity(bot, type, pos) {
 
 async function main() {
   rcon = await Rcon.connect({ host: '127.0.0.1', port: 25575, password: 'guardiantest' });
-  await cmd('gamerule doMobSpawning false');
+  await cmd('difficulty peaceful');
+  for (const g of ['spawn_mobs false', 'doMobSpawning false', 'spawn_monsters false', 'advance_time false', 'doDaylightCycle false', 'keep_inventory true', 'keepInventory true'])
+    console.log('gamerule', g, '=>', await cmd('gamerule ' + g));
+  await cmd('kill @e[type=!player]');
   await cmd('gamerule doDaylightCycle false');
   await cmd('gamerule keepInventory true');
   await cmd('time set day');
-  await cmd('difficulty easy');
+  await cmd('difficulty peaceful');
 
   const legit = await ensure('Legit');
   const cheat = await ensure('Cheater');
@@ -178,7 +199,7 @@ async function main() {
   await scenario('LEGIT', 'Legit', 'place 12 blocks normally', null, async L => {
     await reset(L, 0, 0);
     await cmd(`give Legit dirt 64`); await sleep(500);
-    await L.equip(L.inventory.items().find(i => i.name === 'dirt'), 'hand');
+    await L.equip(await waitItem(L, 'dirt'), 'hand');
     const base = L.entity.position.floored();
     let placed = 0;
     for (let i = 0; i < 12; i++) {
@@ -194,10 +215,10 @@ async function main() {
     await reset(L, 0, 0);
     await cmd('fill -2 -60 2 2 -58 2 oak_leaves[persistent=true]');
     await cmd('give Legit netherite_hoe[enchantments={efficiency:5}] 1'); await sleep(500);
-    await L.equip(L.inventory.items().find(i => i.name.includes('hoe')), 'hand');
+    await L.equip(await waitItem(L, 'hoe'), 'hand');
     let broke = 0;
     for (let x = -2; x <= 2; x++) for (let y = -60; y <= -58; y++) {
-      const b = L.blockAt(new Vec3(x, y, 2)); if (b && b.name.includes('leaves')) { try { await L.dig(b, true); broke++; } catch (e) {} }
+      const b = L.blockAt(new Vec3(x, y, 2)); if (b && b.name.includes('leaves')) { await legitDig(L, b); if (!L.blockAt(b.position).name.includes('leaves')) broke++; }
     }
     console.log('  broke', broke);
     if (broke < 8) throw new Error('could not break leaves');
@@ -207,14 +228,14 @@ async function main() {
     await cmd('fill -3 -60 1 3 -60 4 short_grass');
     let broke = 0;
     for (let x = -3; x <= 3; x++) for (let z = 1; z <= 4; z++) {
-      const b = L.blockAt(new Vec3(x, -60, z)); if (b && b.name === 'short_grass') { try { await L.dig(b, true); broke++; } catch (e) {} }
+      const b = L.blockAt(new Vec3(x, -60, z)); if (b && b.name === 'short_grass') { await legitDig(L, b); broke++; }
     }
     console.log('  broke', broke);
   });
   await scenario('LEGIT', 'Legit', 'hit a pig 10x at normal reach', null, async L => {
     await reset(L, 0, 0);
     await summonPig(0.5, -60, 3); await sleep(1500);
-    const pig = mustFind(L, 'pig');
+    const pig = mustFind(L, 'pig'); within(L, pig, 3.5);
     for (let i = 0; i < 10; i++) { await L.lookAt(pig.position.offset(0, 0.5, 0), true); L.attack(pig); await sleep(650); }
     await cmd('kill @e[type=pig]');
   });
@@ -233,7 +254,7 @@ async function main() {
     await reset(L, 0, 0);
     await cmd('effect give Legit hunger 8 255 true'); await sleep(8500);
     await cmd('give Legit bread 8'); await sleep(500);
-    await L.equip(L.inventory.items().find(i => i.name === 'bread'), 'hand');
+    await L.equip(await waitItem(L, 'bread'), 'hand');
     console.log('  food', L.food);
     try { await L.consume(); } catch (e) { console.log('  consume', e.message); }
   });
@@ -281,7 +302,7 @@ async function main() {
   await scenario('CHEAT', 'Cheater', 'Reach (hit pig from 5.5 blocks)', 'reach', async C => {
     await reset(C, 40, 0);
     await summonPig(40.5, -60, 6); await sleep(1500);
-    const pig = mustFind(C, 'pig');
+    const pig = mustFind(C, 'pig'); within(C, pig, 7);
     for (let i = 0; i < 10; i++) { await C.lookAt(pig.position.offset(0, 0.5, 0), true); C.attack(pig); await sleep(500); }
     await cmd('kill @e[type=pig]');
   });
@@ -305,7 +326,7 @@ async function main() {
   await scenario('CHEAT', 'Cheater', 'FastPlace (24 blocks in ~0.8s, x2)', 'fastplace', async C => {
     await reset(C, 40, 0);
     await cmd('give Cheater stone 64'); await sleep(500);
-    await C.equip(C.inventory.items().find(i => i.name === 'stone'), 'hand');
+    await C.equip(await waitItem(C, 'stone'), 'hand');
     for (let r = 0; r < 2; r++) {
       for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) if (dx || dz) { rawPlace(C, 40 + dx, -61, dz, 1); await sleep(30); }
       await sleep(1500); await cmd('fill 38 -60 -2 42 -60 2 air');
@@ -314,7 +335,7 @@ async function main() {
   await scenario('CHEAT', 'Cheater', 'AirPlace (place against air, x6)', 'airplace', async C => {
     await reset(C, 40, 0);
     await cmd('give Cheater stone 64'); await sleep(500);
-    await C.equip(C.inventory.items().find(i => i.name === 'stone'), 'hand');
+    await C.equip(await waitItem(C, 'stone'), 'hand');
     for (let i = 0; i < 6; i++) { rawPlace(C, 40, -58, 2, 1); await sleep(600); await cmd('fill 39 -58 1 41 -56 4 air'); }
   });
   await scenario('CHEAT', 'Cheater', 'GhostHand (open chest through a wall, x6)', 'ghosthand', async C => {
@@ -356,7 +377,7 @@ async function main() {
     await reset(C, 40, 0);
     await cmd('effect give Cheater hunger 8 255 true'); await sleep(8500);
     await cmd('give Cheater cooked_beef 16'); await sleep(500);
-    await C.equip(C.inventory.items().find(i => i.name === 'cooked_beef'), 'hand');
+    await C.equip(await waitItem(C, 'cooked_beef'), 'hand');
     console.log('  food', C.food);
     for (let r = 0; r < 3; r++) {
       C.activateItem();

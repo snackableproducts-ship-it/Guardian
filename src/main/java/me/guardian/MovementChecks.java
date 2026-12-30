@@ -117,6 +117,7 @@ public class MovementChecks implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onVelocity(PlayerVelocityEvent e) {
+        if (e.getVelocity().length() < 0.15) return; // zero/tiny velocity (teleports, plugins) is not a launch
         knock(e.getPlayer());
     }
 

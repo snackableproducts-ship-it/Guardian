@@ -248,7 +248,7 @@ public class AdvancedChecks implements Listener {
     // ================================================================== Velocity (anti-knockback)
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onHurt(org.bukkit.event.entity.EntityDamageEvent e) {
+    public void onHurt(EntityDamageByEntityEvent e) {
         if (e.getEntity() instanceof Player p) s(p).lastHurt = System.currentTimeMillis();
     }
 

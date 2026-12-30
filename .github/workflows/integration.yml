@@ -72,7 +72,8 @@ jobs:
       - name: Server log tail
         if: always()
         run: |
-          grep -iE "exception|error|guardian" srv/server.log | tail -60 || true
+          grep -iE "exception|error|slain|guardian" srv/server.log | tail -60 || true
+          echo "---- Guardian activity (combat/launch/hurt)"; cat srv/plugins/Guardian/logs/*.log | grep -E " (COMBAT|LAUNCH) " | tail -60 || true
           tail -40 srv/server.log
       - uses: actions/upload-artifact@v4
         if: always()
