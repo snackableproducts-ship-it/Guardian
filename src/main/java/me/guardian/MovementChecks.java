@@ -54,6 +54,7 @@ public class MovementChecks implements Listener {
 
     private void resetState(PlayerData d) {
         d.airTicks = 0;
+        d.gravityTicks = 0;
         d.speedBuffer = 0;
         d.flyBuffer = 0;
         d.timerBalance = 0;
@@ -351,6 +352,7 @@ public class MovementChecks implements Listener {
         if (onGround || special) {
             d.lastGroundY = to.getY();
             d.airTicks = 0;
+            d.gravityTicks = 0;
             d.flyBuffer = Math.max(0, d.flyBuffer - 0.5);
         } else {
             d.airTicks++;
@@ -358,6 +360,18 @@ public class MovementChecks implements Listener {
                     && Util.effect(p, "levitation") == null
                     && Util.effect(p, "slow_falling") == null;
             if (flyActive && d.airTicks >= 3 && consecutive) {
+                // Gravity rule: in the air you must slow down / speed up downward every tick (~0.08).
+                // Not decelerating for several ticks in a row (and not at terminal velocity) = flying/hovering,
+                // no matter how high above the ground.
+                boolean ignoresGravity = dy > -3.4 && dy >= d.lastDeltaY - 0.015 && !Util.standingOnEntity(p);
+                d.gravityTicks = ignoresGravity ? d.gravityTicks + 1 : 0;
+                if (d.gravityTicks >= plugin.cfg("checks.fly.gravity-ticks", 6)) {
+                    if (V.flag(p, "fly", 1.0, "ignoring gravity, dy=" + Util.f(dy) + " for " + d.gravityTicks + " ticks")) {
+                        flagged = true;
+                        toSafe = true;
+                    }
+                    d.gravityTicks = 3;
+                }
                 double expected = (d.lastDeltaY - 0.08) * 0.98;
                 double diff = dy - expected;
                 double tol = plugin.cfg("checks.fly.tolerance", 0.10);

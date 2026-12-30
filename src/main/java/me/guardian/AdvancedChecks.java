@@ -249,7 +249,24 @@ public class AdvancedChecks implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onHurt(EntityDamageByEntityEvent e) {
-        if (e.getEntity() instanceof Player p) s(p).lastHurt = System.currentTimeMillis();
+        if (!(e.getEntity() instanceof Player p)) return;
+        S st = s(p);
+        st.lastHurt = System.currentTimeMillis();
+        // Paper doesn't always fire PlayerVelocityEvent for melee knockback, so start the check from the hit.
+        if (!V.enabled("velocity") || skip(p) || p.isBlocking() || st.kbPending) return;
+        if (e.getCause() != org.bukkit.event.entity.EntityDamageEvent.DamageCause.ENTITY_ATTACK
+                && e.getCause() != org.bukkit.event.entity.EntityDamageEvent.DamageCause.PROJECTILE) return;
+        double resist = Math.min(1.0, Util.attr(p, "knockback_resistance", 0.0));
+        double h = 0.4 * (1.0 - resist);
+        if (h < 0.3) return;
+        Bukkit.getScheduler().runTask(plugin, () -> {   // after vanilla applied the knockback this tick
+            if (!p.isOnline()) return;
+            st.kbTime = System.currentTimeMillis();
+            st.kbH = h;
+            st.kbMoved = 0;
+            st.kbPending = true;
+            st.kbStart = p.getLocation().clone();
+        });
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -331,6 +348,10 @@ public class AdvancedChecks implements Listener {
         if (st.kbPending) st.kbMoved += h;
 
         boolean exempt = moveExempt(p, d, now);
+        if (dy < -0.5 && plugin.getConfig().getBoolean("logging.raw-flags", false)) {
+            plugin.activity().add(p, ActivityLog.Kind.DEBUG, "trace drop dy=" + Util.f(dy) + " prevGround=" + st.prevGround
+                    + " ground=" + ground + " exempt=" + exempt + " groundTicks=" + d.groundTicks);
+        }
 
         // ---------- ClickTP / Blink: one move covering a huge distance
         if (V.enabled("clicktp") && !exempt && !p.isGliding() && !p.isRiptiding()) {

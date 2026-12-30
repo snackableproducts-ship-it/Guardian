@@ -28,7 +28,7 @@ public class PlayerData {
     public Boolean bedrock; // cached floodgate lookup
 
     // movement
-    public int airTicks, groundTicks;
+    public int airTicks, groundTicks, gravityTicks;
     public boolean wasOnGround;
     public double lastDeltaY;
     public double speedBuffer, flyBuffer, timerBalance;
