@@ -295,6 +295,35 @@ async function main() {
     for (let i = 0; i < 6; i++) { try { await L.clickWindow(36, 0, 0); await L.clickWindow(10 + i, 0, 0); } catch (e) {} await sleep(300); }
   });
 
+  // ------------------------------------------------------------------ MOD CHECKER
+  const checkMods = async (name, mustContain) => {
+    const out = (await cmd(`gac mods ${name}`)) || '';
+    console.log('  /gac mods ->', out.replace(/\u00a7./g, '').slice(0, 400));
+    const missing = mustContain.filter(m => !out.toLowerCase().includes(m.toLowerCase()));
+    if (missing.length) throw new Error('mod checker did not show: ' + missing.join(', '));
+  };
+  const modResult = (name, ok, err) => { results.push({ kind: 'MODS', name, expect: '', pass: ok, flags: 0, err }); console.log(`  -> ${ok ? 'PASS' : 'FAIL'}`); };
+  for (const [title, fn] of [
+    ['vanilla bot shows as vanilla', async () => { await ensure('Legit'); await checkMods('Legit', ['vanilla']); }],
+    ['fake Fabric client with voice chat + minimap', async () => {
+      const C = await ensure('Cheater');
+      const str = s => { const b = Buffer.from(s, 'utf8'); const len = []; let n = b.length; do { let x = n & 0x7f; n >>>= 7; if (n) x |= 0x80; len.push(x); } while (n); return Buffer.concat([Buffer.from(len), b]); };
+      C._client.write('custom_payload', { channel: 'minecraft:brand', data: str('fabric') });
+      C._client.write('custom_payload', { channel: 'minecraft:register', data: Buffer.from('voicechat:request_secret\0xaerominimap:main\0jade:server_ping', 'utf8') });
+      await sleep(3500);
+      await checkMods('Cheater', ['fabric', 'Simple Voice Chat', "Xaero's Minimap", 'Jade']);
+    }],
+    ['hacked client channel is called out', async () => {
+      const C = await ensure('Cheater');
+      C._client.write('custom_payload', { channel: 'minecraft:register', data: Buffer.from('meteor-client:sync', 'utf8') });
+      await sleep(3500);
+      await checkMods('Cheater', ['CHEAT', 'Meteor Client']);
+    }],
+  ]) {
+    console.log(`\n=== [MODS] ${title}`);
+    try { await fn(); modResult(title, true, ''); } catch (e) { console.log('  error', e.message); modResult(title, false, e.message); }
+  }
+
   // ------------------------------------------------------------------ CHEATS
   await scenario('CHEAT', 'Cheater', 'Fly (rise 0.4/tick for 6s)', 'fly', async C => {
     await reset(C, 40, 0);

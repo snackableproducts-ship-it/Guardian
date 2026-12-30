@@ -53,7 +53,7 @@ jobs:
           printf '\n' >> srv/plugins/Guardian/config.yml
           python3 - <<'PY'
           p='srv/plugins/Guardian/config.yml'; s=open(p).read()
-          s=s.replace('raw-flags: false', 'raw-flags: true')
+          s=s.replace('raw-flags: false', 'raw-flags: true').replace('blocked-action: kick ', 'blocked-action: alert')
           open(p,'w').write(s)
           PY
           grep -n "^  action:" srv/plugins/Guardian/config.yml

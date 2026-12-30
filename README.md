@@ -23,6 +23,8 @@ configurable punishments, `violations.log`.
 ## Commands
 `/gac alerts` toggle alerts · `/gac status` · `/gac info <player>` · `/gac reset <player>` · `/gac reload`
 
+**Mod checker:** when a player joins, staff with `guardian.mods` see their client (vanilla/Fabric/Forge/Lunar/...) and every mod that talks to the server (hover for raw channels). Known hacked clients are called out and can be auto-kicked (`mod-checker` in config.yml). `/gac mods <player>` checks anyone online.
+
 **Tuning false flags:** `/gac debug` shows every raw check failure live with its confidence. Set `sensitivity: low|medium|high` in config.yml (or per check).
 
 **Punishments:** `/gac kick <player> [reason]` · `/gac ban <player> [7d|12h|perm] [reason]` · `/gac unban <player>` ·

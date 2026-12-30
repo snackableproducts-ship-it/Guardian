@@ -36,6 +36,7 @@ public class GuardPlugin extends JavaPlugin implements Listener, CommandExecutor
     private ViolationManager violations;
     private PunishmentManager punishments;
     private ActivityLog activity;
+    private ModChecker modChecker;
     private TrollManager troll;
     private TrollCommand trollCommand;
     private volatile long lastLagSpike = 0;
@@ -59,6 +60,8 @@ public class GuardPlugin extends JavaPlugin implements Listener, CommandExecutor
         getServer().getPluginManager().registerEvents(new CombatChecks(this), this);
         getServer().getPluginManager().registerEvents(new WorldChecks(this), this);
         getServer().getPluginManager().registerEvents(new AdvancedChecks(this), this);
+        modChecker = new ModChecker(this);
+        getServer().getPluginManager().registerEvents(modChecker, this);
 
         PluginCommand cmd = getCommand("guardian");
         if (cmd != null) {
@@ -148,7 +151,7 @@ public class GuardPlugin extends JavaPlugin implements Listener, CommandExecutor
     }
 
     private static final String[] SUBS = {"alerts", "status", "info", "reset", "reload", "kick", "ban", "unban",
-            "bans", "preview", "troll", "logs", "inspect", "blocks", "debug"};
+            "bans", "preview", "troll", "logs", "inspect", "blocks", "debug", "mods"};
 
     private void help(CommandSender s) {
         msg(s, "&f&lGuardian Anti-Cheat &7v" + getDescription().getVersion());
@@ -159,6 +162,7 @@ public class GuardPlugin extends JavaPlugin implements Listener, CommandExecutor
                 {"ban <player> [duration|perm] [reason]", "ban (e.g. 7d, 12h, perm)"},
                 {"unban <player>", "remove a Guardian ban"}, {"bans", "list active bans"},
                 {"preview <kick|ban|tempban>", "preview a screen in chat"},
+                {"mods <player>", "show a player's client and visible mods"},
                 {"debug", "see every raw check failure live"},
                 {"logs <player> [page] [all]", "activity timeline (add 'all' for movement)"},
                 {"inspect <player> [minutes]", "hacking / lag / knockback verdict"},
@@ -182,6 +186,11 @@ public class GuardPlugin extends JavaPlugin implements Listener, CommandExecutor
             case "kick", "ban", "unban", "bans", "preview" -> {
                 if (!s.hasPermission("guardian.punish")) { msg(s, "&cNo permission."); return true; }
                 punishCommand(s, sub, a);
+                return true;
+            }
+            case "mods" -> {
+                if (!s.hasPermission("guardian.mods")) { msg(s, "&cNo permission."); return true; }
+                modChecker.command(s, a);
                 return true;
             }
             case "debug" -> {
@@ -383,7 +392,7 @@ public class GuardPlugin extends JavaPlugin implements Listener, CommandExecutor
         }
         String sub = a[0].toLowerCase(Locale.ROOT);
         if (sub.equals("troll")) return trollCommand.tab(s, Arrays.copyOfRange(a, 1, a.length));
-        if (a.length == 2 && (sub.equals("logs") || sub.equals("inspect"))) {
+        if (a.length == 2 && (sub.equals("logs") || sub.equals("inspect") || sub.equals("mods"))) {
             for (Player p : Bukkit.getOnlinePlayers())
                 if (p.getName().toLowerCase(Locale.ROOT).startsWith(a[1].toLowerCase(Locale.ROOT))) out.add(p.getName());
             return out;
