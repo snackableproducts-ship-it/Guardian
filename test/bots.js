@@ -300,10 +300,31 @@ async function main() {
   });
   await scenario('LEGIT', 'Legit', 'take knockback from a player 4x', null, async L => {
     const C = await ensure('Cheater');
+    // Diagnose + emulate a real client: apply any velocity packet for our own entity
+    const seen = new Set();
+    const onPkt = (data, meta) => {
+      if (!/velocity|motion|knockback|explosion/.test(meta.name)) return;
+      seen.add(meta.name);
+      const id = data.entityId ?? data.entity_id;
+      if (id !== undefined && id !== L.entity.id) return;
+      const v = data.velocity || data;
+      const vx = v.velocityX ?? v.x ?? v.dx, vy = v.velocityY ?? v.y ?? v.dy, vz = v.velocityZ ?? v.z ?? v.dz;
+      if (vx === undefined) { console.log('  velocity packet', meta.name, JSON.stringify(data).slice(0, 200)); return; }
+      const scale = Math.abs(vx) > 20 || Math.abs(vz) > 20 ? 8000 : 1; // old protocol uses 1/8000 units
+      setTimeout(() => {
+        const before = L.entity.velocity.clone();
+        if (Math.abs(before.x) < 0.01 && Math.abs(before.z) < 0.01) { L.entity.velocity.x = vx / scale; L.entity.velocity.y = vy / scale; L.entity.velocity.z = vz / scale; console.log('  applied knockback from', meta.name, (vx/scale).toFixed(2), (vz/scale).toFixed(2)); }
+      }, 0);
+    };
+    L._client.on('packet', onPkt);
     for (let i = 0; i < 4; i++) {
       await cmd('tp Legit 0.5 -60 0.5 0 0'); await cmd('tp Cheater 0.5 -60 -1.5 0 0'); await sleep(4500);
+      const p0 = L.entity.position.clone();
       await C.lookAt(L.entity.position.offset(0, 1, 0), true); C.attack(L.entity); await sleep(1800);
+      console.log('  legit moved', L.entity.position.distanceTo(p0).toFixed(2), 'after hit');
     }
+    L._client.removeListener('packet', onPkt);
+    console.log('  velocity-like packets seen:', [...seen].join(', ') || 'none');
   });
   await scenario('LEGIT', 'Legit', 'click inventory while standing still', null, async L => {
     await reset(L, 0, 0); await cmd('give Legit dirt 16'); await sleep(500);
