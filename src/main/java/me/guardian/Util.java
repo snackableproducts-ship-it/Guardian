@@ -55,6 +55,19 @@ final class Util {
         }
     }
 
+    /** A full collision surface within 0.001 under the feet (standing exactly on top of a block). */
+    static boolean solidJustBelow(Location l) {
+        World w = l.getWorld();
+        if (w == null) return false;
+        double frac = l.getY() - Math.floor(l.getY());
+        if (frac > 0.001 && frac < 0.999) return false; // on slabs/carpets etc. we don't judge
+        for (double dx : OFF) for (double dz : OFF) {
+            org.bukkit.block.Block b = at(w, l.getX() + dx, l.getY() - 0.01, l.getZ() + dz);
+            if (b.getType().isOccluding()) return true;
+        }
+        return false;
+    }
+
     static boolean canBypass(Player p) {
         return p.hasPermission("guardian.bypass");
     }

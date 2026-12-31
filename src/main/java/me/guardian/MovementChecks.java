@@ -294,7 +294,7 @@ public class MovementChecks implements Listener {
             d.timerBalance += 50 - gap;
             if (d.timerBalance < -credit) d.timerBalance = -credit;
             if (d.timerBalance > limit + Math.min(500, p.getPing())) {
-                if (V.flag(p, "timer", 1.0, "balance=" + (int) d.timerBalance + "ms")) flagged = true;
+                if (V.flag(p, "timer", d.timerBalance / Math.max(1.0, limit), "balance=" + (int) d.timerBalance + "ms")) flagged = true;
                 d.timerBalance = 0;
             }
         }
@@ -334,7 +334,7 @@ public class MovementChecks implements Listener {
             else d.speedBuffer = Math.max(0, d.speedBuffer - 0.35);
 
             if (d.speedBuffer >= plugin.cfg("checks.speed.buffer", 8)) {
-                if (V.flag(p, "speed", 1.0, Util.f(h) + " b/t, limit " + Util.f(limit))) flagged = true;
+                if (V.flag(p, "speed", Math.min(3.0, h / limit), Util.f(h) + " b/t, limit " + Util.f(limit))) flagged = true;
                 d.speedBuffer = 3;
             }
         }
@@ -342,7 +342,7 @@ public class MovementChecks implements Listener {
         // ---------------- Step (instant climbing)
         if (V.enabled("step") && consecutive && onGround && !special && !recentSpecial
                 && dy > 0.9 && Util.effect(p, "jump_boost") == null) {
-            if (V.flag(p, "step", 1.0, "dy=" + Util.f(dy))) {
+            if (V.flag(p, "step", dy, "dy=" + Util.f(dy))) {
                 flagged = true;
                 toSafe = true;
             }
@@ -366,7 +366,10 @@ public class MovementChecks implements Listener {
                 boolean ignoresGravity = dy > -3.4 && dy >= d.lastDeltaY - 0.015 && !Util.standingOnEntity(p);
                 d.gravityTicks = ignoresGravity ? d.gravityTicks + 1 : 0;
                 if (d.gravityTicks >= plugin.cfg("checks.fly.gravity-ticks", 6)) {
-                    if (V.flag(p, "fly", 1.0, "ignoring gravity, dy=" + Util.f(dy) + " for " + d.gravityTicks + " ticks")) {
+                    double above = Double.isNaN(d.lastGroundY) ? 0 : to.getY() - d.lastGroundY;
+                    double sev = 1.0 + Math.max(0, above - 1.5) / 2.0 + (dy > 0.1 ? 0.5 : 0);
+                    if (V.flag(p, "fly", sev, "ignoring gravity, dy=" + Util.f(dy) + " for " + d.gravityTicks + " ticks, "
+                            + Util.f(above) + " above ground")) {
                         flagged = true;
                         toSafe = true;
                     }
@@ -385,7 +388,7 @@ public class MovementChecks implements Listener {
                 if (diff > tol && !withinJump && !Util.standingOnEntity(p)) {
                     d.flyBuffer += 1;
                     if (d.flyBuffer >= plugin.cfg("checks.fly.buffer", 3)) {
-                        if (V.flag(p, "fly", 1.0, "dy=" + Util.f(dy) + " expected=" + Util.f(expected))) {
+                        if (V.flag(p, "fly", 1.0 + (diff - tol) * 4, "dy=" + Util.f(dy) + " expected=" + Util.f(expected))) {
                             flagged = true;
                             toSafe = true;
                         }
@@ -402,7 +405,7 @@ public class MovementChecks implements Listener {
             if (p.isOnGround() && dy < -0.2 && !special && !recentSpecial && Util.airBelow(to, 1.6)) {
                 d.fakeGroundTicks++;
                 if (d.fakeGroundTicks >= 3) {
-                    if (V.flag(p, "nofall", 1.0, "spoofed onGround, dy=" + Util.f(dy))) {
+                    if (V.flag(p, "nofall", 1.0 + (-dy) * 1.5, "spoofed onGround, dy=" + Util.f(dy))) {
                         flagged = true;
                         toSafe = true;
                     }

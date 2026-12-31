@@ -50,6 +50,7 @@ public class AdvancedChecks implements Listener {
     /** Extra per-player state for these checks. */
     private static final class S {
         long lastPop, lastBite, lastRocket, lastClimbFlag, lastHurt;
+        int spoofTicks;
         int fastReels, fastCrystals, totalCrystals, sprintBack, noSlow, climb, boatRise;
         double airPeak, airDrop, groundY = Double.NaN;
         boolean prevGround;
@@ -303,7 +304,7 @@ public class AdvancedChecks implements Listener {
             // blocked by a wall right next to them? then not moving is legit
             if (blockedAround(l)) continue;
             if (moved < st.kbH * cfg("checks.velocity.min-ratio", 0.35)) {
-                V.flag(p, "velocity", 1.0, "took knockback " + Util.f(st.kbH) + " but moved " + Util.f(moved));
+                V.flag(p, "velocity", moved < 0.02 ? 1.5 : 1.0, "took knockback " + Util.f(st.kbH) + " but moved " + Util.f(moved));
             }
         }
     }
@@ -380,13 +381,26 @@ public class AdvancedChecks implements Listener {
         PotionEffect speed = Util.effect(p, "speed");
         double speedMul = speed == null ? 1.0 : 1.0 + 0.2 * (speed.getAmplifier() + 1);
 
+        // ---------- GroundSpoof (Meteor AntiHunger & friends): standing/walking flat on a solid block
+        // while the client keeps saying it is NOT on the ground. Vanilla always reports ground there.
+        if (V.enabled("groundspoof") && !p.isOnGround() && Math.abs(dy) < 1e-6 && Util.solidJustBelow(to)
+                && !Util.specialAt(to) && !to.getBlock().isLiquid()) {
+            st.spoofTicks++;
+            if (st.spoofTicks >= 15) {
+                st.spoofTicks = 8;
+                V.flag(p, "groundspoof", 1.5, "client claims to be in the air while standing on a block");
+            }
+        } else if (p.isOnGround() || Math.abs(dy) > 1e-6) {
+            st.spoofTicks = Math.max(0, st.spoofTicks - 2);
+        }
+
         // ---------- NoSlow: full speed while eating / drinking / blocking / drawing a bow
         if (V.enabled("noslow") && ground && d.groundTicks >= 3 && p.isHandRaised() && !Util.nearIce(to)) {
             if (h > cfg("checks.noslow.max-speed", 0.14) * speedMul) st.noSlow++;
             else st.noSlow = Math.max(0, st.noSlow - 1);
             if (st.noSlow >= 8) {
                 st.noSlow = 4;
-                V.flag(p, "noslow", 1.0, "moving " + Util.f(h) + " b/t while using an item");
+                V.flag(p, "noslow", h / (cfg("checks.noslow.max-speed", 0.14) * speedMul), "moving " + Util.f(h) + " b/t while using an item");
             }
         } else st.noSlow = Math.max(0, st.noSlow - 1);
 

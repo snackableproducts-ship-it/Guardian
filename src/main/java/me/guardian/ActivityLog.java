@@ -104,7 +104,7 @@ public class ActivityLog implements Listener {
         long sinceLand = now - d.lastLanding;
         long sinceTp = now - d.lastTeleport;
         boolean movement = java.util.Set.of("speed", "fly", "nofall", "jesus", "step", "phase", "timer", "noslow",
-                "sprint", "fastclimb", "reversestep", "elytrafly", "boatfly", "clicktp").contains(check);
+                "sprint", "fastclimb", "reversestep", "elytrafly", "boatfly", "clicktp", "groundspoof").contains(check);
 
         if (movement && (d.launched || sinceVel < 5000 || sinceLand < 2500)) {
             v = Verdict.KNOCKBACK;

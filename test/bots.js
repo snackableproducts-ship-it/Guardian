@@ -37,8 +37,14 @@ async function ensure(name) {
 function debugFor(name, since) {
   return logFile().split('\n').filter(l => l.includes(` ${name} DEBUG`)).slice(since);
 }
-async function scenario(kind, botName, name, expect, fn) {
+function markStart(bot) { bot.__t0 = Date.now(); }
+function flagTime(line) { const m = line.match(/^\[([0-9T:\-]+)\]/); return m ? new Date(m[1] + 'Z').getTime() : null; }
+async function scenario(kind, botName, name, expectSpec, fn) {
+  const [expect, maxSecStr] = (expectSpec || '').split('@');
+  const maxSec = maxSecStr ? parseFloat(maxSecStr) : null;
   const bot = await ensure(botName);
+  bot.__t0 = null;
+  const started = Date.now();
   const before = countFlags(bot.username);
   const dbgBefore = debugFor(bot.username, 0).length;
   console.log(`\n=== [${kind}] ${name}`);
@@ -57,8 +63,17 @@ async function scenario(kind, botName, name, expect, fn) {
   if (kind === 'LEGIT') pass = lines.length === 0;
   else if (bot.__airplaceBlocked && expect === 'airplace') { pass = true; console.log('  (server itself refused every air placement)'); bot.__airplaceBlocked = false; }
   else pass = lines.some(l => l.includes(` ${expect} (`) || l.includes(`FLAG CHEAT ${expect}`) || l.match(new RegExp(`FLAG \\w+ ${expect}\\b`)));
+  let caughtSec = null;
+  if (kind === 'CHEAT' && pass) {
+    const first = lines.find(l => l.includes(` ${expect} (`));
+    const t = first && flagTime(first);
+    // log timestamps have 1s resolution, so allow +1s
+    if (t) caughtSec = Math.max(0, (t - (bot.__t0 || started)) / 1000);
+    console.log(`  caught after ~${caughtSec == null ? '?' : caughtSec.toFixed(0)}s of cheating`);
+    if (maxSec != null && caughtSec != null && caughtSec > maxSec + 1) { pass = false; console.log(`  too slow (limit ${maxSec}s)`); }
+  }
   if (err) pass = false; // setup problems never count as a pass
-  results.push({ kind, name, expect, pass, flags: lines.length, err: err ? String(err.message || err) : '' });
+  results.push({ kind, name, expect, pass, flags: lines.length, caughtSec, maxSec, err: err ? String(err.message || err) : '' });
   console.log(`  -> ${pass ? 'PASS' : 'FAIL'} (${lines.length} flags${expect ? ', expected ' + expect : ''})`);
 }
 
@@ -325,44 +340,44 @@ async function main() {
   }
 
   // ------------------------------------------------------------------ CHEATS
-  await scenario('CHEAT', 'Cheater', 'Fly (rise 0.4/tick for 6s)', 'fly', async C => {
+  await scenario('CHEAT', 'Cheater', 'Fly (rise 0.4/tick for 6s)', 'fly@3', async C => {
     await reset(C, 40, 0);
-    await onTick(C, 120, () => { C.entity.position.y += 0.4; C.entity.velocity.y = 0; C.entity.onGround = false; });
+    markStart(C); await onTick(C, 120, () => { C.entity.position.y += 0.4; C.entity.velocity.y = 0; C.entity.onGround = false; });
   });
   await scenario('CHEAT', 'Cheater', 'Hover (float 1 block up for 6s)', 'fly', async C => {
     await reset(C, 40, 0);
     const y = C.entity.position.y + 1.2;
     await onTick(C, 140, t => { C.entity.position.y = y + (t % 2) * 0.001; C.entity.velocity.y = 0; C.entity.onGround = false; });
   });
-  await scenario('CHEAT', 'Cheater', 'Speed (0.9 b/t on ground)', 'speed', async C => {
+  await scenario('CHEAT', 'Cheater', 'Speed (0.9 b/t on ground)', 'speed@3', async C => {
     await reset(C, 40, 0);
-    await onTick(C, 100, () => { C.entity.position.z += 0.9; });
+    markStart(C); await onTick(C, 100, () => { C.entity.position.z += 0.9; });
   });
-  await scenario('CHEAT', 'Cheater', 'NoFall (spoof onGround falling off a 20-block pillar)', 'nofall', async C => {
+  await scenario('CHEAT', 'Cheater', 'NoFall (spoof onGround falling off a 20-block pillar)', 'nofall@3', async C => {
     await cmd('fill 40 -60 0 40 -41 0 stone'); await cmd('tp Cheater 40.5 -40 0.5 0 0'); await sleep(4500);
     await cmd('setblock 40 -41 0 air'); await cmd('fill 40 -60 0 40 -42 0 air');
-    await onTick(C, 60, () => { if (C.entity.velocity.y < -0.1) C.entity.onGround = true; });
+    markStart(C); await onTick(C, 60, () => { if (C.entity.velocity.y < -0.1) C.entity.onGround = true; });
   });
-  await scenario('CHEAT', 'Cheater', 'Reach (hit pig from 5.5 blocks)', 'reach', async C => {
+  await scenario('CHEAT', 'Cheater', 'Reach (hit pig from 5.5 blocks)', 'reach@4', async C => {
     await reset(C, 40, 0);
     await summonPig(40.5, -60, 6); await sleep(1500);
     const pig = mustFind(C, 'pig'); within(C, pig, 7);
-    for (let i = 0; i < 10; i++) { await C.lookAt(pig.position.offset(0, 0.5, 0), true); C.attack(pig); await sleep(500); }
+    markStart(C); for (let i = 0; i < 10; i++) { await C.lookAt(pig.position.offset(0, 0.5, 0), true); C.attack(pig); await sleep(500); }
     await cmd('kill @e[type=pig]');
   });
-  await scenario('CHEAT', 'Cheater', 'KillAura (6 pigs all around in 250ms, x4)', 'killaura', async C => {
+  await scenario('CHEAT', 'Cheater', 'KillAura (6 pigs all around in 250ms, x4)', 'killaura@3', async C => {
     await reset(C, 40, 0);
     for (const [ox, oz] of [[2, 0], [-2, 0], [0, 2], [0, -2], [1.5, 1.5], [-1.5, -1.5]]) await summonPig(40.5 + ox, -60, 0.5 + oz);
     await sleep(1500);
     const pigs = Object.values(C.entities).filter(e => e.name === 'pig');
     if (pigs.length < 4) throw new Error('pigs not visible: ' + pigs.length);
-    for (let r = 0; r < 4; r++) { for (const p of pigs) { C.attack(p); await sleep(40); } await sleep(800); }
+    markStart(C); for (let r = 0; r < 4; r++) { for (const p of pigs) { C.attack(p); await sleep(40); } await sleep(800); }
     await cmd('kill @e[type=pig]');
   });
-  await scenario('CHEAT', 'Cheater', 'Nuker (10 blocks in one tick, x4)', 'nuker', async C => {
+  await scenario('CHEAT', 'Cheater', 'Nuker (10 blocks in one tick, x4)', 'nuker@3', async C => {
     await reset(C, 40, 0);
     for (let r = 0; r < 4; r++) {
-      await cmd('fill 38 -60 2 42 -60 3 short_grass'); await sleep(600);
+      await cmd('fill 38 -60 2 42 -60 3 short_grass'); await sleep(600); if (r === 0) markStart(C);
       for (let x = 38; x <= 42; x++) for (let z = 2; z <= 3; z++) rawDig(C, x, -60, z);
       await sleep(700);
     }
@@ -446,10 +461,10 @@ async function main() {
     }
     await cmd('fill 38 -60 -1 42 -59 6 air');
   });
-  await scenario('CHEAT', 'Cheater', 'Timer (move packets 3x too fast)', 'timer', async C => {
+  await scenario('CHEAT', 'Cheater', 'Timer (move packets 3x too fast)', 'timer@4', async C => {
     await reset(C, 40, 0);
     const p = C.entity.position.clone();
-    C.physicsEnabled = false;
+    C.physicsEnabled = false; markStart(C);
     for (let i = 0; i < 150; i++) { rawPos(C, p.x, p.y, p.z + (i % 2 ? 0.08 : 0), true); await sleep(16); }
     C.physicsEnabled = true;
   });
@@ -468,6 +483,11 @@ async function main() {
     }
     await cmd('fill 38 -60 2 42 -59 4 air');
   });
+  await scenario('CHEAT', 'Cheater', 'GroundSpoof / AntiHunger (walk while claiming to be airborne)', 'groundspoof@4', async C => {
+    await reset(C, 40, 0);
+    C.setControlState('forward', true); markStart(C);
+    await onTick(C, 100, () => { C.entity.onGround = false; });
+  });
   await scenario('CHEAT', 'Cheater', 'Spam (9 messages in 3s, x2)', 'spam', async C => {
     for (let r = 0; r < 2; r++) { for (let i = 0; i < 9; i++) { C.chat('buy my stuff ' + r + i); await sleep(330); } await sleep(6000); }
   });
@@ -477,7 +497,7 @@ async function main() {
   await sleep(1500);
   await rcon.end();
   console.log('\n\n================ RESULTS ================');
-  for (const r of results) console.log(`${r.pass ? 'PASS' : 'FAIL'}  [${r.kind}] ${r.name}${r.expect ? ' -> ' + r.expect : ''} (${r.flags} flags)${r.err ? ' ERR ' + r.err : ''}`);
+  for (const r of results) console.log(`${r.pass ? 'PASS' : 'FAIL'}  [${r.kind}] ${r.name}${r.expect ? ' -> ' + r.expect : ''} (${r.flags} flags${r.caughtSec != null ? ', caught in ~' + r.caughtSec.toFixed(0) + 's' : ''}${r.maxSec ? ' / limit ' + r.maxSec + 's' : ''})${r.err ? ' ERR ' + r.err : ''}`);
   fs.writeFileSync(path.join(__dirname, 'results.json'), JSON.stringify(results, null, 2));
   const failed = results.filter(r => !r.pass).length;
   console.log(`\n${results.length - failed}/${results.length} passed`);

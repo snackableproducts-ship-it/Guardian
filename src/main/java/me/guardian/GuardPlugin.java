@@ -30,7 +30,7 @@ public class GuardPlugin extends JavaPlugin implements Listener, CommandExecutor
     static final String[] CHECKS = {"speed", "fly", "nofall", "jesus", "step", "phase", "timer",
             "reach", "killaura", "hitwall", "autoclicker", "blockreach", "blockwall", "nuker", "fastplace", "scaffold",
             "autototem", "inventorymove", "airplace", "ghosthand", "autofish", "crystalaura", "criticals", "velocity",
-            "noslow", "sprint", "fastclimb", "reversestep", "elytrafly", "boatfly", "clicktp", "spam"};
+            "noslow", "sprint", "fastclimb", "reversestep", "elytrafly", "boatfly", "clicktp", "spam", "groundspoof"};
 
     private final Map<UUID, PlayerData> data = new HashMap<>();
     private ViolationManager violations;

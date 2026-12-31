@@ -69,7 +69,7 @@ public class WorldChecks implements Listener {
             d.lastBreakTick = now;
             int perTick = (int) plugin.cfg("checks.nuker.max-per-tick", 4) + Math.min(3, p.getPing() / 150);
             if (d.sameTickBreaks > perTick) {
-                if (V.flag(p, "nuker", 1.0, d.sameTickBreaks + " blocks in one tick")) { e.setCancelled(true); return; }
+                if (V.flag(p, "nuker", d.sameTickBreaks / 3.0, d.sameTickBreaks + " blocks in one tick")) { e.setCancelled(true); return; }
             }
         }
 
@@ -80,7 +80,7 @@ public class WorldChecks implements Listener {
             double max = Util.attr(p, "block_interaction_range", 4.5)
                     + plugin.cfg("checks.blockreach.leeway", 1.5) + Math.min(p.getPing(), 300) / 1000.0 * 3.0;
             if (dist > max) {
-                if (V.flag(p, "blockreach", 1.0, Util.f(dist) + " blocks (max " + Util.f(max) + ")")) { e.setCancelled(true); return; }
+                if (V.flag(p, "blockreach", 1.0 + (dist - max), Util.f(dist) + " blocks (max " + Util.f(max) + ")")) { e.setCancelled(true); return; }
             }
         }
 
@@ -143,7 +143,7 @@ public class WorldChecks implements Listener {
             int n = countRecent(d.places, now);
             int max = (int) plugin.cfg("checks.fastplace.max-per-second", 16);
             if (n > max) {
-                if (V.flag(p, "fastplace", 1.0, n + " blocks/s")) { e.setCancelled(true); return; }
+                if (V.flag(p, "fastplace", (double) n / max, n + " blocks/s")) { e.setCancelled(true); return; }
             }
         }
 

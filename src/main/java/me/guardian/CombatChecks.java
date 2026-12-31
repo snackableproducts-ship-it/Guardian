@@ -86,7 +86,7 @@ public class CombatChecks implements Listener {
             d.recentTargets.values().removeIf(v -> t - v > 600);
             int maxTargets = (int) plugin.cfg("checks.killaura.max-targets", 5);
             if (d.recentTargets.size() >= maxTargets) {
-                boolean act = V.flag(p, "killaura", 1.5, d.recentTargets.size() + " targets in 600ms");
+                boolean act = V.flag(p, "killaura", Math.max(1.5, d.recentTargets.size() / 2.5), d.recentTargets.size() + " targets in 600ms");
                 d.recentTargets.clear();
                 if (act) { e.setCancelled(true); return; }
             }

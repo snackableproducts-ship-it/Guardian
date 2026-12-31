@@ -113,7 +113,10 @@ public class ViolationManager {
         double conf = d.confidence.getOrDefault(check, 0.0);
         if (lastT != null) conf *= Math.pow(0.5, (nowMs - lastT) / halfLife);
         // strong, rare signals (e.g. zero knockback, instant step) count more per event
-        conf += cfg().getDouble("checks." + check + ".confidence-weight", 1.0);
+        // ...and the more blatant the failure, the faster it counts: 'add' is the check's severity
+        // (1 = just over the limit, 3 = way over). Borderline cases still need repeats; blatant hacks don't.
+        double severity = Math.max(1.0, Math.min(3.0, add));
+        conf += cfg().getDouble("checks." + check + ".confidence-weight", 1.0) * severity;
         d.confidence.put(check, conf);
         d.confidenceTime.put(check, nowMs);
         debug(p, check, info, conf, threshold);
